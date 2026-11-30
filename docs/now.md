@@ -1,9 +1,18 @@
 # Now
 
-Updated 2026-11-16.
+Updated 2026-11-30.
 
 ## In flight
 
+- **portal builds and syncs PC sheets end to end (2026-11-30, #252 and the 0.6.1 follow-up).**
+  ChoiceSet pickers are answered from `rulesSelections` or fail fast with `choice-required` and
+  the choices listed; `delete-document` deletes any document (ADR 0045); `create-actor` makes
+  characters and `create-item` takes ancestry, heritage, background, class, deity and shield.
+  Used live the same day: Benny, Anzu, Johnny and Argyle synced to level 10 and their old
+  parent-and-child slot gaps fixed; Marcellus Astramane (Tanner) and Brother Cassian Astramane
+  (Jorge) built from scratch and added to the party; a "The Six" pantheon deity item added to the
+  Deities folder. Open: Argyle's empty third rank-5 slot and Anzu's and Johnny's missing rank-4/5
+  signature spells wait on the players; Cassian's Sturdy Shield goes on once 0.6.1 is live.
 - **ESOTERICA's arms shimmer and shatter (2026-11-16, #243 to #245).** `ikArms.shatter.start()`
   (GM, on the "esoterica" scene) makes four of the six Implement arms shimmer with a kaleidoscope
   look. pf2e damage on a shimmering arm shatters it; the third shatter breaks all six arms and puts
@@ -98,7 +107,7 @@ Updated 2026-11-16.
   independent reviews checked every page for lost or invented facts, and their fixes are in.
   Josh's canon answers on the open calls are written in (astra-data `eeac120`, deployed).
 - **Player handouts build from Markdown (2026-11-01, #188, #189, #191, #193).** `just handout
-  <name>` turns a Homebrewery-style `handout.md` plus its images into a PDF in the Liturgy
+<name>` turns a Homebrewery-style `handout.md` plus its images into a PDF in the Liturgy
   book's look: several pages, several named images (column art or full-width bands), action
   glyphs, and a warning for any line that overflows its column. Sources live outside the repo in
   `/ruby/data/astra-state/handouts/` (spoilers; the repo is public): the six Vol.1 addenda and
@@ -161,7 +170,7 @@ Updated 2026-11-16.
   on the first character instead, 0.4 s per transcript with identical output, so the next run
   should take about a minute. It is live in Dagster (`040de791`, deployed 2026-10-29).
 - **2026-10-19 re-rendered without the Osyluth error (2026-10-29).** A fresh brief ($0.23) and
-  script were generated into a scratch data root, checked (no Ocel*, no owl, one Osyluth, Othello
+  script were generated into a scratch data root, checked (no Ocel\*, no owl, one Osyluth, Othello
   matches the wiki), then rendered: "No, Actually, Six", 55,263 dialogue characters, 55 MB. The
   previous version is in `mouthpiece/experiments/backup-2026-10-19-pre-osyluth-fix/`.
   2026-10-12 ("No Visitors") was left alone on Josh's instruction; checked afterwards, its script

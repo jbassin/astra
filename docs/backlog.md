@@ -13,7 +13,9 @@ Owners: **Josh** (a product, cost or stakeholder call, or a step only he can do)
 Each gate waits on Josh or the players. Tick the boxes as they happen; delete the gate when done.
 
 ### codex gate H: consolidated review of rounds P2 to P14 (opened 2026-07-14, Josh)
+
 Review the live site and give one round of feedback. Pointer: [`apps/codex/web/README.md`](../apps/codex/web/README.md).
+
 - [ ] Walk the live site (browse, search, entity pages, class pages, rules, filters).
 - [ ] Decide on the recorded limits: Ctrl+F and Tab only reach rendered rows, name ellipsis, the
       100 to 300 ms cold-load filter window, filters-open state not shareable, no global disclaimer.
@@ -23,24 +25,31 @@ Review the live site and give one round of feedback. Pointer: [`apps/codex/web/R
 - [ ] Decide whether to add an override registry for upstream text errors ("Enimty", Watch Over Evil).
 
 ### weal gates D, E, F: live Discord pass for weal v2 (opened 2026-08-09, Josh then agent)
+
 Pointer: checklist in [`thoughts/archive/RESUME.md`](../thoughts/archive/RESUME.md) (the weal v2
 "NEXT" item); gate record in [`thoughts/archive/specs/0032-weal-v2-spec.md`](../thoughts/archive/specs/0032-weal-v2-spec.md) section 6.
+
 - [ ] A rostered player types the 15-message checklist in Discord.
 - [ ] Agent restarts the bot; a saved function still works; a stale `funcs_v2` row logs exactly one WARN.
 - [ ] Agent confirms `weal.v2.errors` and `weal.v2.fuel_aborts` appear in SigNoz.
 
 ### Liturgy Vol.2 book: content review (opened 2026-08-01, Josh and the stakeholder)
+
 Pointer: [`apps/assay/py/README.md`](../apps/assay/py/README.md).
+
 - [ ] Review the 6 trimmed chapter openers, the chapter-intro liberties and the 23 trimmed summaries.
 
 ### assay: Foundry compendium module and joint review (opened 2026-07-22, Josh)
+
 - [ ] Decide whether the Foundry module is still wanted (no code exists; the paydown keeps scorer,
       store and book only, [ADR 0019](adr/0019-assay-scope.md)).
 - [ ] If yes: decide whether the store gets a trigger field (three review notes were skipped for lack of one).
 - [ ] Joint review with the co-author, using `apps/assay/py/homebrew/revisions.md`.
 
 ### mouthpiece: episode shape (opened 2026-09-08, Josh)
+
 Pointer: [`apps/mouthpiece/py/README.md`](../apps/mouthpiece/py/README.md).
+
 - [ ] Older episodes' audio keeps old spellings their site text no longer has:
       `stored_corrections` corrected the scripts behind the episode list (22 episodes, for
       example the 2026-10-12 recap special says "Oceloth" twice in its audio), but nothing
@@ -64,6 +73,7 @@ Pointer: [`apps/mouthpiece/py/README.md`](../apps/mouthpiece/py/README.md).
       `tierlist/brief.md`, which a roundtable dossier brief could copy.
 
 ### Smaller calls (Josh)
+
 - [ ] Handouts: say whether any remaining differences from the Homebrewery look matter. They are
       justified, hyphenated text (Homebrewery was ragged), a flat drop cap without its backing box,
       the rule-block card sitting about 20pt lower, and copied text repeating the coloured words.
@@ -77,6 +87,7 @@ Pointer: [`apps/mouthpiece/py/README.md`](../apps/mouthpiece/py/README.md).
       returns 404; the host itself counts as LAN and gets 200.
 - [ ] Remove the old `harrow` service from `/emerald/data/experiments/docker-compose.yaml` (the
       container was removed 2026-10-26; the definition would recreate it).
+
 ## Pipeline
 
 - GLM 5.2 (`llm.default-model`) returned a malformed `EpisodeSummary` for 2026-10-29 on all
@@ -122,10 +133,6 @@ Pointer: [`apps/mouthpiece/py/README.md`](../apps/mouthpiece/py/README.md).
 
 ## Services
 
-- Run `just portal-module-install` once against the live Foundry to confirm the `docker cp`
-  install (it also hands `Data/modules/portal` back to Foundry's user), then confirm
-  portal-headless reports module 0.5.0. Waits on the Foundry world being launched (it was down
-  on 2026-10-26 after the module update) — main session.
 - ik-arms: relaunch the Foundry world from setup and enable the IK Arms module, so the arms draw
   for players; place the real anchors with the "IK Arms: pick anchors" macro (today's are
   placeholders off the map's edge); then check a hand-dragged token and a player client, which
@@ -189,4 +196,3 @@ Pointer: [`apps/mouthpiece/py/README.md`](../apps/mouthpiece/py/README.md).
   breaks on every `just new-frontend`; make it order-independent — agent.
 
 ## Docs
-
