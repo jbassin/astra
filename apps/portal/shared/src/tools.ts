@@ -366,7 +366,7 @@ export type CreateJournalResult = z.infer<typeof CreateJournalResult>;
 
 // --- create-actor ---
 
-export const CreateActorType = z.enum(["npc", "hazard"]);
+export const CreateActorType = z.enum(["npc", "hazard", "character"]);
 export type CreateActorType = z.infer<typeof CreateActorType>;
 
 export const CreateActorParams = z
@@ -376,9 +376,29 @@ export const CreateActorParams = z
         "stored silently (verified against pf2e-7.12.2); prefer a baseUuid clone when a " +
         'reasonably close statblock exists. "hazard" is a DataModel — strictly validated, so a ' +
         "bad field throws a typed validation-failed error naming the problem instead of quietly " +
-        "storing junk.",
+        'storing junk. "character" is a player character, also a template.json type (no ' +
+        "validation): create it bare, then add its ancestry, heritage, background, class and " +
+        "feats as items (`items` here or create-item with `actorId`). Set `ownership` so the " +
+        "player can open the sheet.",
     ),
     name: z.string().min(1).describe("The actor's display name."),
+    ownership: z
+      .record(z.string(), z.number().int().min(0).max(3))
+      .optional()
+      .describe(
+        'Foundry ownership levels by user id, plus an optional "default" key: 0 none, 1 ' +
+          'limited, 2 observer, 3 owner. E.g. { "<userId>": 3 } makes that player the owner. ' +
+          "Replaces any ownership a cloned base carries.",
+      ),
+    rulesSelections: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe(
+        "Answers for ChoiceSets in the embedded `items`: same meaning as create-item's " +
+          "`rulesSelections` (keyed by ChoiceSet flag; every value also answers a picker, such " +
+          "as a class feature's, whose choice value or label it equals). An unanswered picker " +
+          "fails with choice-required and the new actor is deleted.",
+      ),
     system: z
       .record(z.string(), z.unknown())
       .optional()
@@ -448,9 +468,15 @@ export type CreateActorResult = z.infer<typeof CreateActorResult>;
 // --- create-item ---
 
 /** The pf2e item subtypes portal can author. A mix of DataModel types (`effect`,
- * `condition`, `melee`, `feat`, `action` — strictly validated) and template.json types
+ * `condition`, `melee`, `feat`, `action`, `class`, `heritage` — strictly validated) and
+ * template.json types
  * (the rest — no schema validation). */
 export const Pf2eItemType = z.enum([
+  "ancestry",
+  "heritage",
+  "background",
+  "class",
+  "deity",
   "effect",
   "spell",
   "spellcastingEntry",
@@ -473,9 +499,14 @@ export const CreateItemParams = z
   .object({
     name: z.string().min(1).describe("The item's display name."),
     type: Pf2eItemType.describe(
-      '"effect"/"condition"/"melee"/"feat"/"action" are DataModels — strictly validated, a bad ' +
-        "field throws a typed validation-failed error. The rest are template.json types — no " +
-        "schema validation, garbage stored silently.",
+      '"effect"/"condition"/"melee"/"feat"/"action"/"class"/"heritage" are DataModels — ' +
+        "strictly validated, a bad field throws a typed validation-failed error. The rest are " +
+        "template.json types — no schema validation, garbage stored silently. " +
+        '"ancestry"/"heritage"/"background"/"class"/"deity" are character-building items: ' +
+        "clone them with `baseUuid` and embed them with `actorId`. Embedding one replaces the " +
+        "character's existing item of that type, and an ancestry/background/class also " +
+        "creates the feats it lists (a class: its class features up to the actor's level), " +
+        "reported in `grantedItemUuids`.",
     ),
     system: z
       .record(z.string(), z.unknown())
@@ -537,6 +568,13 @@ export const CreateItemResult = z
     uuid: z.string(),
     id: z.string(),
     name: z.string(),
+    grantedItemUuids: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "Uuids of other items pf2e created in the same call (an ancestry's, background's or " +
+          "class's feats). Only present when there are some.",
+      ),
     warnings: z
       .array(z.string())
       .describe(

@@ -28,7 +28,7 @@ import {
   collectRuleWarnings,
   createChecked,
   createEmbeddedChecked,
-  removeCreated,
+  removeAllCreated,
   writeGate,
 } from "./writes";
 
@@ -58,37 +58,45 @@ async function handleCreateItem(rawParams: unknown): Promise<CreateItemResult> {
     const sentSystem = payloadSystem(payload);
 
     let warnings: string[] = [];
-    const created = await runWithChoiceGuard(
-      async (): Promise<FoundryDocumentLike> => {
+    // Everything one create call made: the item first, then (for an ancestry, background or
+    // class) the feats pf2e created from its `system.items`. The guard's clean-up removes all
+    // of them, since pf2e's grant cascade does not cover those feats.
+    const [created, ...granted] = await runWithChoiceGuard(
+      async (): Promise<FoundryDocumentLike[]> => {
         if (params.actorId !== undefined) {
           const actor = game.actors.get(params.actorId);
           if (!actor) {
             throw new BridgeError("not-found", `actor not found: ${params.actorId}`);
           }
-          const [item] = await createEmbeddedChecked(actor, "Item", [payload]);
+          const items = await createEmbeddedChecked(actor, "Item", [payload]);
+          const [item] = items;
           if (!item) {
             throw new BridgeError("foundry-error", "item creation returned no document");
           }
           warnings = collectRuleWarnings(item.name, sentSystem, item);
-          return item;
+          return items;
         }
         // World items have no owning actor, so pf2e's data-prep (which instantiates
         // rule elements) never runs on them — there is nothing to read back.
-        return createChecked(getDocumentClass("Item"), payload);
+        return [await createChecked(getDocumentClass("Item"), payload)];
       },
-      // The item is portal-stamped, so deleting it is within bounds.
-      removeCreated,
+      // Everything is portal-created, so deleting it is within bounds.
+      removeAllCreated,
       unselectedChoiceFlags(payload, sluggify),
       Object.values(params.rulesSelections ?? {}),
     );
+    if (!created) {
+      throw new BridgeError("foundry-error", "item creation returned no document");
+    }
 
     const result: CreateItemResult = {
       uuid: created.uuid,
       id: created.id,
       name: created.name,
+      ...(granted.length > 0 ? { grantedItemUuids: granted.map((g) => g.uuid) } : {}),
       warnings,
     };
-    auditLog("create-item", params, `ok (${created.id})`);
+    auditLog("create-item", params, `ok (${created.id}, ${granted.length} granted)`);
     return result;
   } catch (err) {
     auditLog("create-item", params, `denied/failed: ${String(err)}`);

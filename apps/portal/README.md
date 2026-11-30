@@ -197,6 +197,16 @@ markdown also needs a renderer in `RENDERERS` (`server/src/mcp.ts`).
   spellcasting entry's id. Apply persistent damage through the non-dialog path; a bare
   `increaseCondition("persistent-damage")` opens a dialog on the GM's screen. Derived PC fields
   (saves and similar) are refused by the update deny-list.
+- **Building a character:** `create-actor` takes `type: "character"` (a template type, so pf2e
+  validates nothing) and `ownership` (`{ "<userId>": 3 }`, set at creation). `create-item` takes
+  `ancestry`, `heritage`, `background`, `class` and `deity` (`class` and `heritage` are DataModels,
+  so they validate; the others do not); clone them with `baseUuid`. pf2e's `createDocuments`
+  deletes the actor's existing item of the same ABC type first, so a new ancestry, heritage,
+  background, class or deity replaces the old one. An ancestry, background or class then also
+  creates the feats listed in its `system.items`, located on it and capped at the actor's level
+  (a class: its class features); `create-item` reports them in `grantedItemUuids`. pf2e does not
+  cascade-delete those feats with the item, so the picker guard removes the item and all of them
+  when it rejects a picker. Heritage and deity grant only through their rules.
 - **`import-from-compendium`'s `folder` must already exist;** it is not created.
 - **ChoiceSet pickers wedge a headless GM tab.** pf2e opens a `PickAThingPrompt` dialog when an
   item with a ChoiceSet rule lands on an actor and the rule has no `selection`; nobody answers
