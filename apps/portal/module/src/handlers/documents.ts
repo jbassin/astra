@@ -115,9 +115,8 @@ async function handleUpdateDocument(rawParams: unknown): Promise<UpdateDocumentR
   }
 }
 
-/** `delete-document` — refuses anything not stamped
- * `flags["astra-portal"].created === true`: portal can only clean up after
- * itself, never destroy hand-authored content. Works uniformly for world AND
+/** `delete-document` — permanently deletes any world or embedded document (ADR 0045: the old
+ * portal-stamp restriction is gone; the write gate and audit log remain). Works uniformly for world AND
  * embedded uuids (`Scene.<id>.AmbientLight.<id>`, `Actor.<id>.Item.<id>`) — `fromUuid`
  * resolves both, and Foundry's `document.delete()` on an embedded doc delegates to
  * its parent's `deleteEmbeddedDocuments` correctly on its own. */
@@ -128,14 +127,6 @@ async function handleDeleteDocument(rawParams: unknown): Promise<DeleteDocumentR
     const doc = await fromUuid(params.uuid);
     if (!doc) {
       throw new BridgeError("not-found", `not found: ${params.uuid}`);
-    }
-    const stamp = doc.flags?.["astra-portal"] as { created?: boolean } | undefined;
-    if (stamp?.created !== true) {
-      throw new BridgeError(
-        "not-portal-created",
-        `refusing to delete ${params.uuid} — it carries no astra-portal creation stamp; this ` +
-          "tool can only delete documents portal itself created",
-      );
     }
     // Same narrowing-cast reasoning as `update-document`.
     await (doc as FoundryMutableDocument).delete();

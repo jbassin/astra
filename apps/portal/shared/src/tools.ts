@@ -795,10 +795,8 @@ export const DeleteDocumentParams = z
       .string()
       .min(1)
       .describe(
-        "A world or embedded document uuid to permanently delete. REFUSED with a typed " +
-          'not-portal-created error unless the document is stamped flags["astra-portal"]' +
-          ".created — portal can only clean up documents it made itself; hand-authored content " +
-          "can never be destroyed through this tool.",
+        "A world or embedded document uuid to permanently delete. Any document may be " +
+          "deleted, hand-authored ones included; there is no undo.",
       ),
   })
   .strict();

@@ -42,7 +42,8 @@ Config is the `portal` and `portal-headless` blocks in `config.kdl`. Secrets: `p
   `/ruby/data/astra-state/portal-oauth/state.json`, so connections survive redeploys.
 - **Writes** are gated by the GM check, the module settings `allow-write-operations` and
   `allow-macro-execution` (both default on), and `max-creates-per-request` (10). Every created
-  document carries `flags["astra-portal"]`, and `delete-document` refuses anything without it.
+  document carries `flags["astra-portal"]` as provenance. `delete-document` deletes any world or
+  embedded document, stamped or not ([ADR 0045](../../docs/adr/0045-accepted-risk-portal-unrestricted-delete.md)).
   Every write is audit-logged (`portal.audit.*` spans and logs).
 
 ## Operations

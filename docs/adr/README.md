@@ -50,3 +50,4 @@ To change a decision, add a new ADR and mark the old one `Superseded by NNNN`; n
 | [0042](0042-accepted-risk-open-otlp-ingest.md) | Accepted risk: public unauthenticated OTLP ingest | Accepted risk |
 | [0043](0043-accepted-risk-minor-security-items.md) | Accepted risk: the smaller security findings | Accepted risk |
 | [0044](0044-codex-url-aliases-stay.md) | codex keeps its old URL forms permanently | Accepted |
+| [0045](0045-accepted-risk-portal-unrestricted-delete.md) | Accepted risk: portal can delete any document | Accepted risk |

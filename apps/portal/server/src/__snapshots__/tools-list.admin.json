@@ -825,14 +825,14 @@
     },
     {
       "name": "delete-document",
-      "description": "WRITES to the live 'Faerrin' FoundryVTT world: PERMANENTLY DELETES a world or embedded document by uuid. Refuses with a typed not-portal-created error unless the document is stamped as something a portal tool created — portal can only clean up after itself and can never destroy hand-authored campaign content, no matter what the caller asks for. Not a create — doesn't count against the create cap.",
+      "description": "WRITES to the live 'Faerrin' FoundryVTT world: PERMANENTLY DELETES a world or embedded document by uuid. Works on ANY document, including hand-authored player and campaign content, not only what a portal tool created, and a deleted document cannot be recovered — confirm the uuid (get-document or search-world) before calling. Not a create — doesn't count against the create cap.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "uuid": {
             "type": "string",
             "minLength": 1,
-            "description": "A world or embedded document uuid to permanently delete. REFUSED with a typed not-portal-created error unless the document is stamped flags[\"astra-portal\"].created — portal can only clean up documents it made itself; hand-authored content can never be destroyed through this tool."
+            "description": "A world or embedded document uuid to permanently delete. Any document may be deleted, hand-authored ones included; there is no undo."
           }
         },
         "required": [
