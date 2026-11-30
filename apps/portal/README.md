@@ -58,8 +58,8 @@ Config is the `portal` and `portal-headless` blocks in `config.kdl`. Secrets: `p
      reload module code.
   2. Human GM tabs must reload (F5); the module dials only on Foundry's `ready` hook.
   3. MCP clients must reconnect (`/mcp` in Claude Code) to see a changed tool list.
-  A server-only redeploy needs none of this: the module redials on its own (a 0.5.0+ module within
-  seconds, since the server closes with 1001 on shutdown).
+     A server-only redeploy needs none of this: the module redials on its own (a 0.5.0+ module within
+     seconds, since the server closes with 1001 on shutdown).
 - **Fallback install** (file drop): `just portal-module-install` builds the module and copies it
   into `/data/Data/modules/portal` in the Foundry container (`FOUNDRY_CONTAINER`, default
   `foundry_faerrin`) with `docker cp`, so no sudo is needed although Foundry has left that
@@ -89,16 +89,16 @@ checks the protocol first, then the key, then designation, and either replies `a
 its protocol and `serverVersion`) or closes the socket with one of these codes. Both sides log
 the reason; the module's console line starts `[portal] bridge client:`.
 
-| Code | Reason | Module then |
-|---|---|---|
-| 4001 | `bad-key` or `malformed` handshake | notifies the GM, retries every 30 s |
-| 4002 | `module-stale` | notifies the GM "module is stale, update and reload", stops dialing |
-| 4002 | `server-stale` (module newer than server) | notifies the GM, retries every 30 s |
-| 4003 | `not-designated` | retries every 30 s |
-| 4004 | `replaced` (a newer socket for the same user) | retries every 30 s; regains the bridge once the replacer leaves |
-| 4005 | `timeout` (no auth message within 5 s) | redials with backoff |
-| 4006 | `busy` (no designation, another user connected) | retries every 30 s |
-| 1001 | `server-shutdown` | redials with backoff |
+| Code | Reason                                          | Module then                                                         |
+| ---- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| 4001 | `bad-key` or `malformed` handshake              | notifies the GM, retries every 30 s                                 |
+| 4002 | `module-stale`                                  | notifies the GM "module is stale, update and reload", stops dialing |
+| 4002 | `server-stale` (module newer than server)       | notifies the GM, retries every 30 s                                 |
+| 4003 | `not-designated`                                | retries every 30 s                                                  |
+| 4004 | `replaced` (a newer socket for the same user)   | retries every 30 s; regains the bridge once the replacer leaves     |
+| 4005 | `timeout` (no auth message within 5 s)          | redials with backoff                                                |
+| 4006 | `busy` (no designation, another user connected) | retries every 30 s                                                  |
+| 1001 | `server-shutdown`                               | redials with backoff                                                |
 
 The backoff resets to 1 s on `auth-ok`. Queries in flight on a replaced socket fail at once with
 the typed error `bridge-replaced`; on a dropped socket or a shutdown, with `bridge-offline`.
@@ -132,7 +132,7 @@ markdown also needs a renderer in `RENDERERS` (`server/src/mcp.ts`).
 
 - `server/src/__snapshots__/tools-list.{admin,player}.json` pin what MCP clients see. Any diff there
   is a client-visible change: review it, then update with `pnpm --filter @astra/portal-server exec
-  vitest run -u`.
+vitest run -u`.
 - The server checks each module result against the entry's `result` schema but only reports a
   mismatch (WARN log `portal result mismatch`, counter `astra.portal.mcp.result_mismatches{tool}`);
   the client still gets the result unchanged. A nonzero counter means module/server skew or a
@@ -221,8 +221,12 @@ markdown also needs a renderer in `RENDERERS` (`server/src/mcp.ts`).
   nothing answers is closed, the created item is deleted, and the call fails with
   `choice-required`, whose message lists the choices as `label = value` (60 at most per picker).
   `create-actor` runs its embedded `items[]` through the same guard (and deletes the new actor
-  on `choice-required`); there the caller answers by setting `selection` on the rule in
-  `system.rules`. `import-from-compendium` and the items inside a cloned actor's source are not
+  on `choice-required`); its `rulesSelections` answers pickers the same way, and a `selection`
+  set on a rule in `system.rules` also works. The guard acts only on pickers for the target
+  actor's items, so a human GM working another sheet in the same tab is left alone, and guarded
+  creates run one at a time so overlapping portal calls never see each other's pickers. Every
+  `rulesSelections` value can answer any of the call's pickers, whichever flag it was keyed by.
+  `import-from-compendium` and the items inside a cloned actor's source are not
   guarded: pf2e runs rule `preCreate` only for items embedded in an existing actor.
 
 ### headless

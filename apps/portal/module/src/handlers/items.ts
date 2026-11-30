@@ -80,10 +80,13 @@ async function handleCreateItem(rawParams: unknown): Promise<CreateItemResult> {
         // rule elements) never runs on them — there is nothing to read back.
         return [await createChecked(getDocumentClass("Item"), payload)];
       },
-      // Everything is portal-created, so deleting it is within bounds.
-      removeAllCreated,
-      unselectedChoiceFlags(payload, sluggify),
-      Object.values(params.rulesSelections ?? {}),
+      {
+        actorId: params.actorId ?? null,
+        // Everything here was made by this call, so deleting it is within bounds.
+        discard: removeAllCreated,
+        unselectedFlags: unselectedChoiceFlags(payload, sluggify),
+        answers: Object.values(params.rulesSelections ?? {}),
+      },
     );
     if (!created) {
       throw new BridgeError("foundry-error", "item creation returned no document");

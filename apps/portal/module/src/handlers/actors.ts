@@ -70,9 +70,12 @@ async function handleCreateActor(rawParams: unknown): Promise<CreateActorResult>
       // with it every item on it) and reports `choice-required`.
       const createdItems = await runWithChoiceGuard(
         () => createEmbeddedChecked(actor, "Item", itemsWithStamps),
-        () => removeCreated(actor),
-        itemsWithStamps.flatMap((item) => unselectedChoiceFlags(item, sluggify)),
-        Object.values(params.rulesSelections ?? {}),
+        {
+          actorId: actor.id,
+          discard: () => removeCreated(actor),
+          unselectedFlags: itemsWithStamps.flatMap((item) => unselectedChoiceFlags(item, sluggify)),
+          answers: Object.values(params.rulesSelections ?? {}),
+        },
       );
       itemUuids = createdItems.map((it) => it.uuid);
       createdItems.forEach((it, i) => {

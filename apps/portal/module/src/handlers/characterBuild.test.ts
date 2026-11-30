@@ -111,7 +111,7 @@ describe("building a character", () => {
     const order: string[] = [];
     const hooks = stubHooks();
     const app = {
-      item: { name: "Muse" },
+      item: { name: "Muse", parent: { id: "a1" } },
       prompt: "Select a muse",
       choices: museChoices,
       selection: null,
@@ -134,7 +134,12 @@ describe("building a character", () => {
   it("answers a class feature's picker from rulesSelections by label", async () => {
     const order: string[] = [];
     const hooks = stubHooks();
-    const app = { item: { name: "Muse" }, choices: museChoices, selection: null, close: vi.fn() };
+    const app = {
+      item: { name: "Muse", parent: { id: "a1" } },
+      choices: museChoices,
+      selection: null,
+      close: vi.fn(),
+    };
     const actor = {
       ...fakeDoc({ id: "a1", uuid: "Actor.a1", name: "PC", documentName: "Actor" }),
       createEmbeddedDocuments: classWithFeatures(order, hooks, app),
@@ -153,7 +158,12 @@ describe("building a character", () => {
 
   it("create-actor answers an embedded item's picker from rulesSelections", async () => {
     const hooks = stubHooks();
-    const app = { item: { name: "Muse" }, choices: museChoices, selection: null, close: vi.fn() };
+    const app = {
+      item: { name: "Muse", parent: { id: "actor1" } },
+      choices: museChoices,
+      selection: null,
+      close: vi.fn(),
+    };
     const { docClass } = fakeActorDocumentClass((_name, data) => {
       hooks.fire("renderPickAThingPrompt", app);
       return Promise.resolve([
@@ -173,7 +183,12 @@ describe("building a character", () => {
 
   it("create-actor removes the new actor when an embedded item's picker is unanswerable", async () => {
     const hooks = stubHooks();
-    const app = { item: { name: "Muse" }, choices: museChoices, selection: null, close: vi.fn() };
+    const app = {
+      item: { name: "Muse", parent: { id: "actor1" } },
+      choices: museChoices,
+      selection: null,
+      close: vi.fn(),
+    };
     const onDelete = vi.fn().mockResolvedValue(undefined);
     const { docClass } = fakeActorDocumentClass((_name, data) => {
       hooks.fire("renderPickAThingPrompt", app);
