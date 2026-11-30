@@ -334,12 +334,13 @@ export const PORTAL_TOOLS = {
 
   "create-actor": defineTool({
     description:
-      "WRITES to the live 'Faerrin' FoundryVTT world: hand-authors a new NPC or hazard actor " +
-      "(type), either from scratch via a `system` JSON payload and embedded `items` (strikes, " +
+      "WRITES to the live 'Faerrin' FoundryVTT world: hand-authors a new NPC, hazard or player-character " +
+      "actor (type), either from scratch via a `system` JSON payload and embedded `items` (strikes, " +
       "actions, spellcasting), or by cloning an existing compendium statblock (`baseUuid`) and " +
       "patching it (prefer this when a close base exists). NPC actors get NO " +
       "schema validation from Foundry — garbage system data is stored silently; hazards ARE " +
-      "strictly validated. The result's `warnings` array reports anything that looked wrong " +
+      "strictly validated. A character is created bare, then built up with ancestry, heritage, " +
+      "background, class and feat items; set `ownership` for its player. The result's `warnings` array reports anything that looked wrong " +
       "after creation (e.g. an ignored rule element) — always check it, a clean-looking result " +
       "can still carry warnings. Counts 1 + items.length against the per-request create cap.",
     params: CreateActorParams,

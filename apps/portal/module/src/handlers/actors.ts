@@ -13,7 +13,12 @@ import {
   BridgeError,
 } from "@astra/portal-shared";
 
-import { runtimeSluggify, runWithChoiceGuard, unselectedChoiceFlags } from "./choices";
+import {
+  applyRulesSelections,
+  runtimeSluggify,
+  runWithChoiceGuard,
+  unselectedChoiceFlags,
+} from "./choices";
 import { buildCreatePayload, payloadSystem, withStamp } from "./payloads";
 import {
   auditLog,
@@ -38,7 +43,9 @@ async function handleCreateActor(rawParams: unknown): Promise<CreateActorResult>
     writeGate(1 + itemCount);
     const folderId = resolveFolderId(params.folder, "Actor");
 
-    const payload = await buildCreatePayload("create-actor", params, { folder: folderId });
+    const built = await buildCreatePayload("create-actor", params, { folder: folderId });
+    const payload =
+      params.ownership !== undefined ? { ...built, ownership: params.ownership } : built;
 
     const docClass = getDocumentClass("Actor");
     // Narrowing cast, not a lossy one: `getDocumentClass("Actor").create()` always
@@ -50,18 +57,22 @@ async function handleCreateActor(rawParams: unknown): Promise<CreateActorResult>
     let itemUuids: string[] | undefined;
     const warnings: string[] = [];
     if (params.items !== undefined && params.items.length > 0) {
-      const itemsWithStamps = params.items.map((item) => ({
-        ...item,
-        flags: withStamp(item.flags, "create-actor"),
-      }));
       const sluggify = runtimeSluggify();
-      // A ChoiceSet in an embedded item opens a picker nobody can answer; the guard closes
-      // it, removes the new actor (portal-stamped) and reports `choice-required`. The caller
-      // answers by setting `selection` on that rule in the item's `system.rules`.
+      const itemsWithStamps = params.items.map((item) =>
+        applyRulesSelections(
+          { ...item, flags: withStamp(item.flags, "create-actor") },
+          params.rulesSelections,
+          sluggify,
+        ),
+      );
+      // A ChoiceSet in an embedded item opens a picker nobody can answer; the guard answers
+      // it from `rulesSelections` or closes it, removes the new actor (portal-stamped, and
+      // with it every item on it) and reports `choice-required`.
       const createdItems = await runWithChoiceGuard(
         () => createEmbeddedChecked(actor, "Item", itemsWithStamps),
         () => removeCreated(actor),
         itemsWithStamps.flatMap((item) => unselectedChoiceFlags(item, sluggify)),
+        Object.values(params.rulesSelections ?? {}),
       );
       itemUuids = createdItems.map((it) => it.uuid);
       createdItems.forEach((it, i) => {

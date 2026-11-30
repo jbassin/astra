@@ -148,6 +148,29 @@ export async function removeCreated(doc: FoundryDocumentLike): Promise<void> {
   await doc.delete();
 }
 
+/** Removes everything one create call made, last created first (a class's features were made
+ * after the class, and pf2e's grant cascade may already have removed some). A document that is
+ * gone by the time its turn comes is fine; any other failure is thrown after the rest were
+ * tried, naming what is left behind. */
+export async function removeAllCreated(docs: readonly FoundryDocumentLike[]): Promise<void> {
+  const leftBehind: string[] = [];
+  // One promise chain, so the deletes run strictly in order.
+  await docs.toReversed().reduce(async (previous, doc) => {
+    await previous;
+    try {
+      await removeCreated(doc);
+    } catch {
+      if ((await fromUuid(doc.uuid)) !== null) leftBehind.push(doc.uuid);
+    }
+  }, Promise.resolve());
+  if (leftBehind.length > 0) {
+    throw new BridgeError(
+      "foundry-error",
+      `clean-up failed, delete these by hand: ${leftBehind.join(", ")}`,
+    );
+  }
+}
+
 /** Mirrors {@link createChecked} for the mutation path — maps a
  * `DataModelValidationError` from `doc.update()` to the same typed `validation-failed`
  * (Foundry's message preserved verbatim; the caller is an LLM, the message IS its

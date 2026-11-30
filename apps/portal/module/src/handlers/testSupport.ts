@@ -391,6 +391,7 @@ export function fakeActorDocumentClass(
     embeddedName: string,
     data: Record<string, unknown>[],
   ) => Promise<FoundryItemLike[]> = fakeCreateEmbeddedDocuments,
+  onDelete: () => Promise<unknown> = () => Promise.resolve(),
 ): { docClass: FoundryDocumentClass; created: Record<string, unknown>[] } {
   const created: Record<string, unknown>[] = [];
   let counter = 0;
@@ -407,6 +408,7 @@ export function fakeActorDocumentClass(
         data,
       }),
       createEmbeddedDocuments: embeddedFn,
+      delete: onDelete,
     };
   }
   const docClass: FoundryDocumentClass = {
