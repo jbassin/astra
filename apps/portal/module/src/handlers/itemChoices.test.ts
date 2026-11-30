@@ -36,6 +36,25 @@ function pickerActor(
   };
 }
 
+/** An actor whose embedded create logs its start and end into `events`, waiting on `gate`
+ * (when given) in between, so a test can see whether two creates overlap. */
+function queuedActor(id: string, events: string[], gate?: Promise<void>) {
+  return {
+    ...fakeDoc({ id, uuid: `Actor.${id}`, name: id, documentName: "Actor" }),
+    createEmbeddedDocuments: async (_name: string, data: Record<string, unknown>[]) => {
+      events.push(`start ${id}`);
+      if (gate) await gate;
+      events.push(`end ${id}`);
+      return [
+        {
+          ...fakeDoc({ id: "i", uuid: `Actor.${id}.Item.i`, name: "X", documentName: "Item" }),
+          toObject: () => data[0] ?? {},
+        },
+      ];
+    },
+  };
+}
+
 /** Awaits a call that must fail with a BridgeError and returns it. */
 async function failure(call: Promise<unknown>): Promise<BridgeError> {
   try {
@@ -79,7 +98,7 @@ describe("create-item ChoiceSet handling", () => {
     const closeSpy = vi.fn();
     const deleteSpy = vi.fn().mockResolvedValue(undefined);
     const app = {
-      item: { name: "Divine Spark" },
+      item: { name: "Divine Spark", parent: { id: "a1" } },
       prompt: "Select an Ikon",
       choices: ikonChoices,
       selection: null,
@@ -110,7 +129,12 @@ describe("create-item ChoiceSet handling", () => {
   it("answers a picker from a rulesSelections value that equals a choice value", async () => {
     const hooks = stubHooks();
     const deleteSpy = vi.fn();
-    const app = { item: { name: "Muse" }, choices: ikonChoices, selection: null, close: vi.fn() };
+    const app = {
+      item: { name: "Muse", parent: { id: "a1" } },
+      choices: ikonChoices,
+      selection: null,
+      close: vi.fn(),
+    };
     stubFoundry(true, { actors: [pickerActor(hooks, app, deleteSpy)] });
     registerHandlers();
     const result = await dispatchQuery("portal.create-item", {
@@ -128,7 +152,12 @@ describe("create-item ChoiceSet handling", () => {
 
   it("answers a picker from a rulesSelections value that equals a choice label, ignoring case", async () => {
     const hooks = stubHooks();
-    const app = { item: { name: "Muse" }, choices: ikonChoices, selection: null, close: vi.fn() };
+    const app = {
+      item: { name: "Muse", parent: { id: "a1" } },
+      choices: ikonChoices,
+      selection: null,
+      close: vi.fn(),
+    };
     stubFoundry(true, { actors: [pickerActor(hooks, app)] });
     registerHandlers();
     await dispatchQuery("portal.create-item", {
@@ -143,7 +172,7 @@ describe("create-item ChoiceSet handling", () => {
   it("caps a long choice list at 60 with a +N more note", async () => {
     const hooks = stubHooks();
     const app = {
-      item: { name: "Big" },
+      item: { name: "Big", parent: { id: "a1" } },
       prompt: "",
       choices: Array.from({ length: 65 }, (_, i) => ({ value: `v${i}`, label: `L${i}` })),
       close: () => {},
@@ -155,6 +184,46 @@ describe("create-item ChoiceSet handling", () => {
     );
     expect(err.message).toContain("+5 more");
     expect(err.message).not.toContain("L60 = v60");
+  });
+
+  it("leaves a picker for another actor alone (a human GM working a different sheet)", async () => {
+    const hooks = stubHooks();
+    const app = {
+      item: { name: "GM's Feat", parent: { id: "someone-else" } },
+      choices: ikonChoices,
+      selection: null,
+      close: vi.fn(),
+    };
+    const deleteSpy = vi.fn();
+    stubFoundry(true, { actors: [pickerActor(hooks, app, deleteSpy)] });
+    registerHandlers();
+    const result = await dispatchQuery("portal.create-item", {
+      name: "Plain Feat",
+      type: "feat",
+      actorId: "a1",
+      rulesSelections: { any: "Compendium.pf2e.feats-srd.Item.a" },
+    });
+    expect(result).toMatchObject({ uuid: "Actor.a1.Item.i1" });
+    expect(app.close).not.toHaveBeenCalled();
+    expect(app.selection).toBeNull();
+    expect(deleteSpy).not.toHaveBeenCalled();
+  });
+
+  it("runs overlapping guarded creates one at a time", async () => {
+    stubHooks();
+    const events: string[] = [];
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    stubFoundry(true, {
+      actors: [queuedActor("a1", events, gate), queuedActor("a2", events)],
+    });
+    registerHandlers();
+    const first = dispatchQuery("portal.create-item", { name: "X", type: "feat", actorId: "a1" });
+    const second = dispatchQuery("portal.create-item", { name: "X", type: "feat", actorId: "a2" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(["start a1"]);
+    release();
+    await Promise.all([first, second]);
+    expect(events).toEqual(["start a1", "end a1", "start a2", "end a2"]);
   });
 
   it("unregisters the picker hook when the create fails", async () => {

@@ -123,7 +123,7 @@ interface CaughtPrompt {
 
 /** The slice of pf2e's `PickAThingPrompt` the guard reads and answers. */
 interface PickerApp {
-  item?: { name?: unknown };
+  item?: { name?: unknown; parent?: { id?: unknown } | null };
   prompt?: unknown;
   choices?: unknown;
   selection?: unknown;
@@ -156,16 +156,22 @@ function matchChoice(choices: Record<string, unknown>[], answers: unknown[]): un
   return undefined;
 }
 
-/** Starts catching ChoiceSet pickers. A picker with a choice matching one of `answers` (the
- * values of the caller's `rulesSelections`) is answered with it, so pf2e carries on with that
- * pick. Any other picker is recorded and closed with no selection (pf2e then ignores that
- * rule instead of waiting). Call `release` when the create is over. */
-function captureChoicePrompts(answers: unknown[] = []): {
+/** Starts catching ChoiceSet pickers for items on the actor `actorId`. The render hook is global
+ * to the GM tab, so a picker for any other actor (a human GM working a sheet at the same time) is
+ * left alone. A picker with a choice matching one of `answers` (the values of the caller's
+ * `rulesSelections`) is answered with it, so pf2e carries on with that pick. Any other picker is
+ * recorded and closed with no selection (pf2e then ignores that rule instead of waiting). Call
+ * `release` when the create is over. */
+function captureChoicePrompts(
+  actorId: string | null,
+  answers: unknown[],
+): {
   prompts: CaughtPrompt[];
   release(): void;
 } {
   const prompts: CaughtPrompt[] = [];
   const onRender = (app: PickerApp): void => {
+    if (actorId === null || app.item?.parent?.id !== actorId) return;
     const rawChoices = Array.isArray(app.choices)
       ? (app.choices as unknown[]).filter(isRecord)
       : [];
@@ -212,18 +218,24 @@ function choiceRequiredError(prompts: CaughtPrompt[], unselectedFlags: string[])
   );
 }
 
-/** Runs `run` (a create call) with the picker guard on; `answers` are the values of the
- * caller's `rulesSelections`, used to answer pickers by choice value or label. If a picker
- * nothing answers opened, calls
- * `discard` with the result so the caller can delete what was created, then throws
- * `choice-required`. A failure inside `run` passes through unchanged. */
-export async function runWithChoiceGuard<T>(
-  run: () => Promise<T>,
-  discard: (result: T) => Promise<void>,
-  unselectedFlags: string[],
-  answers: unknown[] = [],
-): Promise<T> {
-  const capture = captureChoicePrompts(answers);
+/** The tail of the guarded-create queue: guarded creates run one at a time, so two overlapping
+ * portal calls never see (and answer, or reject) each other's pickers. */
+let guardQueue: Promise<unknown> = Promise.resolve();
+
+/** What one guarded create needs besides the create itself. */
+interface ChoiceGuardOptions<T> {
+  /** The actor whose items' pickers this call owns; `null` (a world item) owns none. */
+  actorId: string | null;
+  /** Deletes what the create made, given its result. */
+  discard: (result: T) => Promise<void>;
+  /** The payload's ChoiceSet flags with no selection, for the error message. */
+  unselectedFlags: string[];
+  /** The values of the caller's `rulesSelections`, used to answer pickers by value or label. */
+  answers: unknown[];
+}
+
+async function guarded<T>(run: () => Promise<T>, options: ChoiceGuardOptions<T>): Promise<T> {
+  const capture = captureChoicePrompts(options.actorId, options.answers);
   let result: T;
   try {
     result = await run();
@@ -231,8 +243,21 @@ export async function runWithChoiceGuard<T>(
     capture.release();
   }
   if (capture.prompts.length > 0) {
-    await discard(result);
-    throw choiceRequiredError(capture.prompts, unselectedFlags);
+    await options.discard(result);
+    throw choiceRequiredError(capture.prompts, options.unselectedFlags);
   }
   return result;
+}
+
+/** Runs `run` (a create call) with the picker guard on, queued behind any other guarded create.
+ * A picker on `actorId`'s items is answered from `answers` when one matches; if a picker nothing
+ * answers opened, calls `discard` with the result so the caller can delete what was created,
+ * then throws `choice-required`. A failure inside `run` passes through unchanged. */
+export function runWithChoiceGuard<T>(
+  run: () => Promise<T>,
+  options: ChoiceGuardOptions<T>,
+): Promise<T> {
+  const next = guardQueue.then(() => guarded(run, options));
+  guardQueue = next.catch(() => undefined);
+  return next;
 }
