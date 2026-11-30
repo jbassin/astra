@@ -106,8 +106,6 @@ describe("portal-shared bridge envelope", () => {
         "timeout",
         "not-found",
         "foundry-error",
-        // Additive, wire shape untouched.
-        "not-portal-created",
         "validation-failed",
         "execution-failed",
         // Additive, wire shape untouched.

@@ -285,7 +285,7 @@ describe("update-document and delete-document", () => {
   });
 
   describe("delete-document", () => {
-    it("refuses to delete an unstamped (hand-authored) document", async () => {
+    it("deletes an unstamped (hand-authored) document too", async () => {
       const deleteSpy = vi.fn().mockResolvedValue(undefined);
       const doc = {
         ...fakeDoc({ id: "a1", uuid: "Actor.a1", name: "Hand-made NPC", documentName: "Actor" }),
@@ -293,12 +293,9 @@ describe("update-document and delete-document", () => {
       };
       stubFoundry(true, { fromUuid: () => Promise.resolve(doc) });
       registerHandlers();
-      const err = await dispatchQuery("portal.delete-document", { uuid: "Actor.a1" }).catch(
-        (e: unknown) => e,
-      );
-      expect(err).toBeInstanceOf(BridgeError);
-      expect((err as BridgeError).code).toBe("not-portal-created");
-      expect(deleteSpy).not.toHaveBeenCalled();
+      const result = await dispatchQuery("portal.delete-document", { uuid: "Actor.a1" });
+      expect(result).toEqual({ uuid: "Actor.a1", deleted: true });
+      expect(deleteSpy).toHaveBeenCalledTimes(1);
     });
 
     it("deletes a portal-stamped world document", async () => {

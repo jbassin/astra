@@ -255,7 +255,7 @@ describe("the /mcp Streamable-HTTP surface (Foundry-free)", () => {
       const description = (tool: string): string =>
         tools.find((t) => t.name === tool)?.description ?? "";
       expect(description("create-actor")).toContain("WRITES to the live 'Faerrin'");
-      expect(description("delete-document")).toContain("not-portal-created");
+      expect(description("delete-document")).toContain("PERMANENTLY DELETES");
       expect(description("execute-macro")).toContain("AS THE GM");
 
       await client.close();

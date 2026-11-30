@@ -439,9 +439,9 @@ export const PORTAL_TOOLS = {
   "delete-document": defineTool({
     description:
       "WRITES to the live 'Faerrin' FoundryVTT world: PERMANENTLY DELETES a world or embedded " +
-      "document by uuid. Refuses with a typed not-portal-created error unless the document is " +
-      "stamped as something a portal tool created — portal can only clean up after itself and " +
-      "can never destroy hand-authored campaign content, no matter what the caller asks for. " +
+      "document by uuid. Works on ANY document, including hand-authored player and campaign " +
+      "content, not only what a portal tool created, and a deleted document cannot be " +
+      "recovered — confirm the uuid (get-document or search-world) before calling. " +
       "Not a create — doesn't count against the create cap.",
     params: DeleteDocumentParams,
     result: DeleteDocumentResult,
