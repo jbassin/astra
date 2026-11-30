@@ -139,6 +139,15 @@ export async function createEmbeddedChecked(
   }
 }
 
+/** Removes a document portal just created (the picker guard's clean-up). Throws a typed
+ * `foundry-error` rather than leave a stray document behind if it cannot be removed. */
+export async function removeCreated(doc: FoundryDocumentLike): Promise<void> {
+  if (doc.delete === undefined) {
+    throw new BridgeError("foundry-error", `cannot clean up ${doc.uuid}: it has no delete()`);
+  }
+  await doc.delete();
+}
+
 /** Mirrors {@link createChecked} for the mutation path — maps a
  * `DataModelValidationError` from `doc.update()` to the same typed `validation-failed`
  * (Foundry's message preserved verbatim; the caller is an LLM, the message IS its

@@ -232,6 +232,35 @@ export function fakeScene(opts: {
   };
 }
 
+let hooksInstalledByStub = false;
+
+/** Installs a minimal `Hooks` that records `on` registrations, so a test can fire a hook by
+ * name and check that handlers unregister theirs. `stubFoundry` installs one when the test
+ * has not; `teardownFoundry` removes it. */
+export function stubHooks(): { fire(name: string, ...args: unknown[]): void; active(): number } {
+  const registered = new Map<number, { name: string; fn: (...args: never[]) => void }>();
+  let next = 1;
+  globalThis.Hooks = {
+    once: () => {},
+    on: (name, fn) => {
+      registered.set(next, { name, fn });
+      return next++;
+    },
+    off: (_name, id) => {
+      if (typeof id === "number") registered.delete(id);
+    },
+  };
+  hooksInstalledByStub = true;
+  return {
+    fire: (name, ...args) => {
+      for (const h of registered.values()) {
+        if (h.name === name) Reflect.apply(h.fn, undefined, args);
+      }
+    },
+    active: () => registered.size,
+  };
+}
+
 interface FoundryStubOverrides {
   packs?: FoundryCompendiumCollection[];
   actors?: FoundryActor[];
@@ -269,6 +298,7 @@ interface FoundryStubOverrides {
  * `fromUuid`, `getDocumentClass`) — the handler tests are all Foundry-free, so these are plain
  * objects, not a real Foundry runtime. */
 export function stubFoundry(isGM: boolean, overrides: FoundryStubOverrides = {}): void {
+  if (typeof globalThis.Hooks === "undefined") stubHooks();
   globalThis.game = {
     user: { id: overrides.userId ?? "gm1", name: overrides.userName ?? "GM", isGM },
     world: { id: "faerrin", title: "Faerrin" },
@@ -388,6 +418,10 @@ export function fakeActorDocumentClass(
 
 /** Removes the globals {@link stubFoundry} installs, between tests. */
 export function teardownFoundry(): void {
+  if (hooksInstalledByStub) {
+    Reflect.deleteProperty(globalThis, "Hooks");
+    hooksInstalledByStub = false;
+  }
   // @ts-expect-error — tearing down the stub between tests, not a real Foundry global.
   delete globalThis.game;
   // @ts-expect-error — same.

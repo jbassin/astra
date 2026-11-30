@@ -40,6 +40,8 @@ export const BridgeErrorCode = z.enum([
   // lists the candidates so the caller can retry with a uuid instead
   "bridge-replaced", // the query was in flight on a bridge socket that a newer socket
   // for the same Foundry user replaced (a GM tab reload mid-call); retry it
+  "choice-required", // a created item's ChoiceSet rule had no matching selection; the
+  // created document was deleted and the message lists the choices to retry with
 ]);
 export type BridgeErrorCode = z.infer<typeof BridgeErrorCode>;
 
@@ -85,7 +87,7 @@ export type AuthMeta = z.infer<typeof AuthMeta>;
  * together), the `McpServer` version, and the `serverVersion` in `auth-ok`. Bump it on
  * every portal release; Foundry's update check compares `module.json`'s copy.
  */
-export const PORTAL_VERSION = "0.5.0";
+export const PORTAL_VERSION = "0.6.0";
 
 /**
  * The bridge protocol version this build speaks. The module sends it in `auth`; the

@@ -53,6 +53,8 @@ interface FoundryDocumentLike {
   readonly type?: string;
   readonly folder?: { readonly name: string } | null;
   readonly flags?: Record<string, unknown>;
+  /** Present on every real Foundry document; optional so the read stubs need not carry it. */
+  delete?(): Promise<unknown>;
   /** The compendium collection key this document came from (real Foundry's own
    * `Document#pack`, verified `client/documents/abstract/client-document.mjs:77/85`
    * — `null`/`undefined` for a world/embedded document). `query-item`
@@ -242,6 +244,10 @@ interface FoundryPf2eConditionManager {
 
 interface FoundryPf2eNamespace {
   readonly ConditionManager: FoundryPf2eConditionManager;
+  /** pf2e's utility namespace; only `sluggify` is read (absent in the Foundry-free tests). */
+  readonly system?: {
+    sluggify(text: string, options?: { camel?: "dromedary" | "bactrian" | null }): string;
+  };
 }
 
 /** A world Folder — `import-from-compendium`/`create-journal`'s `folder` param
@@ -406,7 +412,8 @@ interface FoundryConfig {
 
 interface FoundryHooks {
   once(hook: string, fn: (...args: never[]) => void): void;
-  on(hook: string, fn: (...args: never[]) => void): void;
+  on(hook: string, fn: (...args: never[]) => void): number;
+  off(hook: string, fn: number | ((...args: never[]) => void)): void;
 }
 
 // `var`, not `const`/`let`: only a `var`-declared global gets merged onto the

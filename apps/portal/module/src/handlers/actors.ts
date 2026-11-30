@@ -13,12 +13,14 @@ import {
   BridgeError,
 } from "@astra/portal-shared";
 
+import { runtimeSluggify, runWithChoiceGuard, unselectedChoiceFlags } from "./choices";
 import { buildCreatePayload, payloadSystem, withStamp } from "./payloads";
 import {
   auditLog,
   collectRuleWarnings,
   createChecked,
   createEmbeddedChecked,
+  removeCreated,
   resolveFolderId,
   writeGate,
 } from "./writes";
@@ -52,7 +54,15 @@ async function handleCreateActor(rawParams: unknown): Promise<CreateActorResult>
         ...item,
         flags: withStamp(item.flags, "create-actor"),
       }));
-      const createdItems = await createEmbeddedChecked(actor, "Item", itemsWithStamps);
+      const sluggify = runtimeSluggify();
+      // A ChoiceSet in an embedded item opens a picker nobody can answer; the guard closes
+      // it, removes the new actor (portal-stamped) and reports `choice-required`. The caller
+      // answers by setting `selection` on that rule in the item's `system.rules`.
+      const createdItems = await runWithChoiceGuard(
+        () => createEmbeddedChecked(actor, "Item", itemsWithStamps),
+        () => removeCreated(actor),
+        itemsWithStamps.flatMap((item) => unselectedChoiceFlags(item, sluggify)),
+      );
       itemUuids = createdItems.map((it) => it.uuid);
       createdItems.forEach((it, i) => {
         const source = params.items?.[i];

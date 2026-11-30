@@ -117,6 +117,8 @@ describe("portal-shared bridge envelope", () => {
         "ambiguous-name",
         // Server-side only (a replaced socket's in-flight queries).
         "bridge-replaced",
+        // Additive: create-item's ChoiceSet guard.
+        "choice-required",
       ].sort(),
     );
   });

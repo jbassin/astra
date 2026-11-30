@@ -358,8 +358,10 @@ export const PORTAL_TOOLS = {
       "(`actorId`). Supports the same hybrid model as create-actor (`baseUuid` clone+patch, " +
       "strongly preferred for spells). Carries pf2e rule elements via `system.rules`, including " +
       "the two-item aura pattern and TokenLight for a glowing creature — see the `system` field " +
-      "description for the exact recipes. Pass `rulesSelections` when granting an item with a " +
-      "ChoiceSet rule element, or the call wedges on a GM-browser dialog. Result `warnings` " +
+      "description for the exact recipes. Pass `rulesSelections` (keyed by ChoiceSet flag, value = a choice value such as " +
+      "a compendium item UUID; it also seeds granted items' ChoiceSets) when the item has a " +
+      "ChoiceSet rule element; an unanswered picker fails fast with a typed `choice-required` " +
+      "error that lists the choices instead of wedging. Result `warnings` " +
       "reports any rule element Foundry ignored at creation. Counts 1 against the create cap.",
     params: CreateItemParams,
     result: CreateItemResult,

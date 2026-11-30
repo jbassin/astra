@@ -197,6 +197,22 @@ markdown also needs a renderer in `RENDERERS` (`server/src/mcp.ts`).
   `increaseCondition("persistent-damage")` opens a dialog on the GM's screen. Derived PC fields
   (saves and similar) are refused by the update deny-list.
 - **`import-from-compendium`'s `folder` must already exist;** it is not created.
+- **ChoiceSet pickers wedge a headless GM tab.** pf2e opens a `PickAThingPrompt` dialog when an
+  item with a ChoiceSet rule lands on an actor and the rule has no `selection`; nobody answers
+  it and the bridge call times out. `create-item` takes `rulesSelections` keyed by ChoiceSet flag
+  (the rule's `flag`, else the camelCased slug of the rule slug, item slug or item name) and
+  writes each value into that rule's `selection`; the value must equal a choice value (for a
+  compendium-filter ChoiceSet, the compendium item UUID). Entries no ChoiceSet of the item uses
+  also go into every GrantItem rule's `preselectChoices`, which seeds a granted item's
+  ChoiceSets. Pickers no rule source can reach (a class's auto-created muse or doctrine) are
+  answered by the render-hook guard (`handlers/choices.ts`): a `rulesSelections` value that
+  equals a choice value, or case-insensitively a choice label, answers the picker. A picker
+  nothing answers is closed, the created item is deleted, and the call fails with
+  `choice-required`, whose message lists the choices as `label = value` (60 at most per picker).
+  `create-actor` runs its embedded `items[]` through the same guard (and deletes the new actor
+  on `choice-required`); there the caller answers by setting `selection` on the rule in
+  `system.rules`. `import-from-compendium` and the items inside a cloned actor's source are not
+  guarded: pf2e runs rule `preCreate` only for items embedded in an existing actor.
 
 ### headless
 
