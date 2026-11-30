@@ -53,6 +53,9 @@ async function handleCreateActor(rawParams: unknown): Promise<CreateActorResult>
     // `createChecked`'s own return type stays the general `FoundryDocumentLike`
     // because it's shared by every document type this module creates.
     const actor = (await createChecked(docClass, payload)) as FoundryActor;
+    // pf2e's actor `_preCreate` forces a new character's default ownership to LIMITED,
+    // whatever the payload says, so the caller's ownership is applied again once it exists.
+    if (params.ownership !== undefined) await actor.update({ ownership: params.ownership });
 
     let itemUuids: string[] | undefined;
     const warnings: string[] = [];

@@ -554,7 +554,8 @@
               "condition",
               "treasure",
               "backpack",
-              "kit"
+              "kit",
+              "shield"
             ],
             "description": "\"effect\"/\"condition\"/\"melee\"/\"feat\"/\"action\"/\"class\"/\"heritage\" are DataModels — strictly validated, a bad field throws a typed validation-failed error. The rest are template.json types — no schema validation, garbage stored silently. \"ancestry\"/\"heritage\"/\"background\"/\"class\"/\"deity\" are character-building items: clone them with `baseUuid` and embed them with `actorId`. Embedding one replaces the character's existing item of that type, and an ancestry/background/class also creates the feats it lists (a class: its class features up to the actor's level), reported in `grantedItemUuids`."
           },
@@ -576,7 +577,7 @@
             "minLength": 1
           },
           "rulesSelections": {
-            "description": "Answers for this item's ChoiceSet rule elements, keyed by the ChoiceSet's flag (its `flag` field, else the camelCased slug of the rule/item name). The value must equal one of the choice values: for a ChoiceSet that filters the compendium, the compendium item UUID (Compendium.pf2e.feats-srd.Item.<id>). Entries no ChoiceSet of this item uses also seed the ChoiceSets of items it grants (GrantItem preselectChoices), e.g. a dedication's granted feat. Every value also answers any nested picker (such as a class's muse or doctrine, which no rule source can reach) by equalling one of its choice values or, case-insensitively, a choice label. If a picker still opens (no entry, or a value that matches no choice) the call fails fast with a typed choice-required error that lists the choices as `label = value`, and the item is deleted; retry with rulesSelections set from that list.",
+            "description": "Answers for this item's ChoiceSet rule elements, keyed by the ChoiceSet's flag (its `flag` field, else the camelCased slug of the rule/item name). The value must equal one of the choice values: for a ChoiceSet that filters the compendium, the compendium item UUID (Compendium.pf2e.feats-srd.Item.<id>). Entries no ChoiceSet of this item uses also seed the ChoiceSets of items it grants (GrantItem preselectChoices), e.g. a dedication's granted feat. Every value also answers any nested picker (such as a class's muse or doctrine, which no rule source can reach) by equalling one of its choice values or, case-insensitively, a choice label (or the part after a `Category: ` prefix, as in 'Bloodline: Undead'). If a picker still opens (no entry, or a value that matches no choice) the call fails fast with a typed choice-required error that lists the choices as `label = value`, and the item is deleted; retry with rulesSelections set from that list.",
             "type": "object",
             "propertyNames": {
               "type": "string"

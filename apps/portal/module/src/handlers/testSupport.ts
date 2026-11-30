@@ -106,6 +106,7 @@ export function fakeDoc(opts: {
     // only so every existing `fakeDoc`/`fakeScene`/`fakeActorDocumentClass` call site
     // (most of which never touch conditions) keeps satisfying `FoundryActor`'s
     // now-required condition surface.
+    update: () => Promise.resolve(),
     increaseCondition: () => Promise.resolve(null),
     decreaseCondition: () => Promise.resolve(),
     toggleCondition: () => Promise.resolve(),
@@ -392,8 +393,13 @@ export function fakeActorDocumentClass(
     data: Record<string, unknown>[],
   ) => Promise<FoundryItemLike[]> = fakeCreateEmbeddedDocuments,
   onDelete: () => Promise<unknown> = () => Promise.resolve(),
-): { docClass: FoundryDocumentClass; created: Record<string, unknown>[] } {
+): {
+  docClass: FoundryDocumentClass;
+  created: Record<string, unknown>[];
+  updated: Record<string, unknown>[];
+} {
   const created: Record<string, unknown>[] = [];
+  const updated: Record<string, unknown>[] = [];
   let counter = 0;
   function mint(data: Record<string, unknown>): FoundryActor {
     counter += 1;
@@ -408,6 +414,10 @@ export function fakeActorDocumentClass(
         data,
       }),
       createEmbeddedDocuments: embeddedFn,
+      update: (changes) => {
+        updated.push(changes);
+        return Promise.resolve();
+      },
       delete: onDelete,
     };
   }
@@ -415,7 +425,7 @@ export function fakeActorDocumentClass(
     createDocuments: (data) => Promise.resolve(data.map((d) => mint(d))),
     create: (data) => Promise.resolve(mint(data)),
   };
-  return { docClass, created };
+  return { docClass, created, updated };
 }
 
 /** Removes the globals {@link stubFoundry} installs, between tests. */

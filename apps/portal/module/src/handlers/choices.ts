@@ -138,8 +138,17 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** A choice label compared loosely: lower-cased, and also with any `Category: ` prefix
+ * dropped, since pf2e labels some choices that way ("Bloodline: Undead"). */
+function labelForms(label: string): string[] {
+  const lower = label.trim().toLowerCase();
+  const colon = lower.lastIndexOf(": ");
+  return colon === -1 ? [lower] : [lower, lower.slice(colon + 2)];
+}
+
 /** The choice a picker should take: the first choice whose `value` deep-equals one of the
- * answers, else the first whose `label` equals a string answer ignoring case. */
+ * answers, else the first whose `label` (or the part after a `Category: ` prefix) equals a
+ * string answer ignoring case. */
 function matchChoice(choices: Record<string, unknown>[], answers: unknown[]): unknown {
   for (const answer of answers) {
     const hit = choices.find((c) => deepEqual(c.value, answer));
@@ -149,7 +158,7 @@ function matchChoice(choices: Record<string, unknown>[], answers: unknown[]): un
     if (typeof answer !== "string") continue;
     const wanted = answer.trim().toLowerCase();
     const hit = choices.find(
-      (c) => typeof c.label === "string" && c.label.toLowerCase() === wanted,
+      (c) => typeof c.label === "string" && labelForms(c.label).includes(wanted),
     );
     if (hit) return hit;
   }

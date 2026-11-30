@@ -169,6 +169,29 @@ describe("create-item ChoiceSet handling", () => {
     expect(app.selection).toBe(ikonChoices[0]);
   });
 
+  it("matches a label after its Category: prefix", async () => {
+    const hooks = stubHooks();
+    const bloodlines = [
+      { value: "Compendium.pf2e.classfeatures.Item.x", label: "Bloodline: Angelic" },
+      { value: "Compendium.pf2e.classfeatures.Item.y", label: "Bloodline: Undead" },
+    ];
+    const app = {
+      item: { name: "Sorcerer Dedication", parent: { id: "a1" } },
+      choices: bloodlines,
+      selection: null,
+      close: vi.fn(),
+    };
+    stubFoundry(true, { actors: [pickerActor(hooks, app)] });
+    registerHandlers();
+    await dispatchQuery("portal.create-item", {
+      name: "Sorcerer Dedication",
+      type: "feat",
+      actorId: "a1",
+      rulesSelections: { bloodline: "Undead" },
+    });
+    expect(app.selection).toBe(bloodlines[1]);
+  });
+
   it("caps a long choice list at 60 with a +N more note", async () => {
     const hooks = stubHooks();
     const app = {
