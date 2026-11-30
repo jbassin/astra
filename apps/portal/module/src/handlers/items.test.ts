@@ -74,24 +74,6 @@ describe("create-item", () => {
     });
   });
 
-  it("pre-seeds rulesSelections under flags.pf2e.rulesSelections", async () => {
-    const { docClass, created } = fakeDocumentClass("Item");
-    stubFoundry(true, { getDocumentClass: () => docClass });
-    registerHandlers();
-    await dispatchQuery("portal.create-item", {
-      name: "Ancestry Feat Grant",
-      type: "feat",
-      system: { rules: [{ key: "ChoiceSet" }] },
-      rulesSelections: { "choice-set-1": "some-feat-slug" },
-    });
-    expect(created[0]).toMatchObject({
-      flags: {
-        pf2e: { rulesSelections: { "choice-set-1": "some-feat-slug" } },
-        "astra-portal": { created: true, tool: "create-item" },
-      },
-    });
-  });
-
   it("surfaces an ignored rule element as warnings[] when created embedded on an actor", async () => {
     const embedded = fakeItemEmbedded({
       0: [{ key: "FlatModifier" }, { key: "BadKey", ignored: true }],

@@ -13,6 +13,12 @@ import {
   BridgeError,
 } from "@astra/portal-shared";
 
+import {
+  applyRulesSelections,
+  runtimeSluggify,
+  runWithChoiceGuard,
+  unselectedChoiceFlags,
+} from "./choices";
 import { resolveItemForFetch } from "./itemAccess";
 import { buildItemDetail } from "./itemDetail";
 import { searchItemsByName } from "./itemSearch";
@@ -22,47 +28,59 @@ import {
   collectRuleWarnings,
   createChecked,
   createEmbeddedChecked,
+  removeCreated,
   writeGate,
 } from "./writes";
 
 /** `create-item` — hand-authors a new item from scratch or
  * clones+patches a compendium base, either as a standalone world item or embedded
- * directly on an actor (`actorId`). `rulesSelections` pre-seeds
- * `flags.pf2e.rulesSelections` (the ChoiceSet-modal-avoidance pass-through, spec
- * Verified footprint). Only the actor-embedded path gets a RE read-back — a world
+ * directly on an actor (`actorId`). `rulesSelections` answers ChoiceSet rules: it is written
+ * into the rule sources (`selection`, `preselectChoices`) and mirrored into
+ * `flags.pf2e.rulesSelections`; a picker that still opens is closed and reported as
+ * `choice-required` (see `./choices`). Only the actor-embedded path gets a RE read-back — a world
  * item has no owner, so pf2e never instantiates its rule elements at all. */
 async function handleCreateItem(rawParams: unknown): Promise<CreateItemResult> {
   const params = CreateItemParams.parse(rawParams);
   try {
     writeGate(1);
 
-    const payload = await buildCreatePayload("create-item", params, {
-      extraFlags:
-        params.rulesSelections !== undefined
-          ? { pf2e: { rulesSelections: params.rulesSelections } }
-          : undefined,
-    });
+    const sluggify = runtimeSluggify();
+    const payload = applyRulesSelections(
+      await buildCreatePayload("create-item", params, {
+        extraFlags:
+          params.rulesSelections !== undefined
+            ? { pf2e: { rulesSelections: params.rulesSelections } }
+            : undefined,
+      }),
+      params.rulesSelections,
+      sluggify,
+    );
     const sentSystem = payloadSystem(payload);
 
-    let created: FoundryDocumentLike;
     let warnings: string[] = [];
-    if (params.actorId !== undefined) {
-      const actor = game.actors.get(params.actorId);
-      if (!actor) {
-        throw new BridgeError("not-found", `actor not found: ${params.actorId}`);
-      }
-      const [item] = await createEmbeddedChecked(actor, "Item", [payload]);
-      if (!item) {
-        throw new BridgeError("foundry-error", "item creation returned no document");
-      }
-      created = item;
-      warnings = collectRuleWarnings(item.name, sentSystem, item);
-    } else {
-      // World items have no owning actor, so pf2e's data-prep (which instantiates
-      // rule elements) never runs on them — there is nothing to read back.
-      const docClass = getDocumentClass("Item");
-      created = await createChecked(docClass, payload);
-    }
+    const created = await runWithChoiceGuard(
+      async (): Promise<FoundryDocumentLike> => {
+        if (params.actorId !== undefined) {
+          const actor = game.actors.get(params.actorId);
+          if (!actor) {
+            throw new BridgeError("not-found", `actor not found: ${params.actorId}`);
+          }
+          const [item] = await createEmbeddedChecked(actor, "Item", [payload]);
+          if (!item) {
+            throw new BridgeError("foundry-error", "item creation returned no document");
+          }
+          warnings = collectRuleWarnings(item.name, sentSystem, item);
+          return item;
+        }
+        // World items have no owning actor, so pf2e's data-prep (which instantiates
+        // rule elements) never runs on them — there is nothing to read back.
+        return createChecked(getDocumentClass("Item"), payload);
+      },
+      // The item is portal-stamped, so deleting it is within bounds.
+      removeCreated,
+      unselectedChoiceFlags(payload, sluggify),
+      Object.values(params.rulesSelections ?? {}),
+    );
 
     const result: CreateItemResult = {
       uuid: created.uuid,

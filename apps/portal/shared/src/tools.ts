@@ -514,10 +514,18 @@ export const CreateItemParams = z
       .record(z.string(), z.unknown())
       .optional()
       .describe(
-        "Pre-seeds flags.pf2e.rulesSelections for this item's rule elements. REQUIRED when " +
-          "creating/granting an item whose rules carry a ChoiceSet without one — otherwise " +
-          "Foundry opens an interactive picker dialog in the GM's own browser and the call " +
-          "wedges until the bridge query times out with a typed error.",
+        "Answers for this item's ChoiceSet rule elements, keyed by the ChoiceSet's flag (its " +
+          "`flag` field, else the camelCased slug of the rule/item name). The value must equal " +
+          "one of the choice values: for a ChoiceSet that filters the compendium, the " +
+          "compendium item UUID (Compendium.pf2e.feats-srd.Item.<id>). Entries no ChoiceSet " +
+          "of this item uses also seed the ChoiceSets of items it grants (GrantItem " +
+          "preselectChoices), e.g. a dedication's granted feat. Every value also answers any " +
+          "nested picker (such as a class's muse or doctrine, which no rule source can " +
+          "reach) by equalling one of its choice values or, case-insensitively, a choice " +
+          "label. If a picker still opens " +
+          "(no entry, or a value that matches no choice) the call fails fast with a typed " +
+          "choice-required error that lists the choices as `label = value`, and the item is " +
+          "deleted; retry with rulesSelections set from that list.",
       ),
     img: z.string().optional().describe("Item icon path or URL."),
   })

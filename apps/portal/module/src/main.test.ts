@@ -80,7 +80,8 @@ describe("portal-module main — ready hook designated-dialer gate (Foundry-free
       once: (hook, fn) => {
         if (hook === "ready") readyHook = fn;
       },
-      on: () => {},
+      on: () => 0,
+      off: () => {},
     };
     await import("./main");
   });
