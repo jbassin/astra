@@ -52,7 +52,7 @@ describe("building a character", () => {
   afterEach(teardownFoundry);
 
   it("creates a character actor with ownership and the creation stamp", async () => {
-    const { docClass, created } = fakeActorDocumentClass();
+    const { docClass, created, updated } = fakeActorDocumentClass();
     stubFoundry(true, { getDocumentClass: () => docClass });
     registerHandlers();
     await dispatchQuery("portal.create-actor", {
@@ -66,6 +66,8 @@ describe("building a character", () => {
       ownership: { user1: 3, default: 0 },
       flags: { "astra-portal": { created: true, tool: "create-actor" } },
     });
+    // pf2e overwrites a character's default ownership on create, so it is applied again.
+    expect(updated).toEqual([{ ownership: { user1: 3, default: 0 } }]);
   });
 
   it("rejects an ownership level outside 0 to 3", async () => {

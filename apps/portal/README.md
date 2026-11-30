@@ -60,7 +60,9 @@ Config is the `portal` and `portal-headless` blocks in `config.kdl`. Secrets: `p
   3. MCP clients must reconnect (`/mcp` in Claude Code) to see a changed tool list.
      A server-only redeploy needs none of this: the module redials on its own (a 0.5.0+ module within
      seconds, since the server closes with 1001 on shutdown).
-- **Fallback install** (file drop): `just portal-module-install` builds the module and copies it
+- **Fallback install** (file drop): `just portal-module-install` builds the module from the
+  checkout that runs it (so run it from one on `main` with `node_modules` installed; the deploy
+  checkout has none) and copies it
   into `/data/Data/modules/portal` in the Foundry container (`FOUNDRY_CONTAINER`, default
   `foundry_faerrin`) with `docker cp`, so no sudo is needed although Foundry has left that
   directory root-owned. It then gives the directory to the owner of `Data/modules` (Foundry's own
@@ -198,8 +200,10 @@ vitest run -u`.
   `increaseCondition("persistent-damage")` opens a dialog on the GM's screen. Derived PC fields
   (saves and similar) are refused by the update deny-list.
 - **Building a character:** `create-actor` takes `type: "character"` (a template type, so pf2e
-  validates nothing) and `ownership` (`{ "<userId>": 3 }`, set at creation). `create-item` takes
-  `ancestry`, `heritage`, `background`, `class` and `deity` (`class` and `heritage` are DataModels,
+  validates nothing) and `ownership` (`{ "<userId>": 3 }`). pf2e's actor `_preCreate` forces a new
+  character's `default` to LIMITED, so the handler applies `ownership` again with an update once
+  the actor exists. `create-item` takes `ancestry`, `heritage`, `background`, `class`, `deity` and
+  `shield` (`class` and `heritage` are DataModels,
   so they validate; the others do not); clone them with `baseUuid`. pf2e's `createDocuments`
   deletes the actor's existing item of the same ABC type first, so a new ancestry, heritage,
   background, class or deity replaces the old one. An ancestry, background or class then also
@@ -217,7 +221,8 @@ vitest run -u`.
   also go into every GrantItem rule's `preselectChoices`, which seeds a granted item's
   ChoiceSets. Pickers no rule source can reach (a class's auto-created muse or doctrine) are
   answered by the render-hook guard (`handlers/choices.ts`): a `rulesSelections` value that
-  equals a choice value, or case-insensitively a choice label, answers the picker. A picker
+  equals a choice value, or case-insensitively a choice label (or the part after a
+  `Category: ` prefix, as in "Bloodline: Undead"), answers the picker. A picker
   nothing answers is closed, the created item is deleted, and the call fails with
   `choice-required`, whose message lists the choices as `label = value` (60 at most per picker).
   `create-actor` runs its embedded `items[]` through the same guard (and deletes the new actor

@@ -223,6 +223,7 @@ interface FoundryActor extends FoundryDocumentLike {
   increaseCondition(slug: string, options?: { value?: number }): Promise<unknown>;
   decreaseCondition(slug: string): Promise<unknown>;
   toggleCondition(slug: string): Promise<unknown>;
+  update(changes: Record<string, unknown>): Promise<unknown>;
   readonly itemTypes: { readonly condition: readonly FoundryConditionLike[] };
 }
 

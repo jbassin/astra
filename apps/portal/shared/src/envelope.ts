@@ -85,7 +85,7 @@ export type AuthMeta = z.infer<typeof AuthMeta>;
  * together), the `McpServer` version, and the `serverVersion` in `auth-ok`. Bump it on
  * every portal release; Foundry's update check compares `module.json`'s copy.
  */
-export const PORTAL_VERSION = "0.6.0";
+export const PORTAL_VERSION = "0.6.1";
 
 /**
  * The bridge protocol version this build speaks. The module sends it in `auth`; the

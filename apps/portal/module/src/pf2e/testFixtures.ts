@@ -63,6 +63,7 @@ export function fixtureDocument(name: Pf2eFixtureName): FoundryActor {
     toObject: () => structuredClone(source),
     getTokenDocument: () => Promise.reject(new Error("not used by fixture tests")),
     createEmbeddedDocuments: () => Promise.reject(new Error("not used by fixture tests")),
+    update: () => Promise.reject(new Error("not used by fixture tests")),
     increaseCondition: () => Promise.resolve(null),
     decreaseCondition: () => Promise.resolve(),
     toggleCondition: () => Promise.resolve(),

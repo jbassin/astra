@@ -492,6 +492,7 @@ export const Pf2eItemType = z.enum([
   "treasure",
   "backpack",
   "kit",
+  "shield",
 ]);
 export type Pf2eItemType = z.infer<typeof Pf2eItemType>;
 
@@ -553,7 +554,8 @@ export const CreateItemParams = z
           "preselectChoices), e.g. a dedication's granted feat. Every value also answers any " +
           "nested picker (such as a class's muse or doctrine, which no rule source can " +
           "reach) by equalling one of its choice values or, case-insensitively, a choice " +
-          "label. If a picker still opens " +
+          "label (or the part after a `Category: ` prefix, as in 'Bloodline: Undead'). " +
+          "If a picker still opens " +
           "(no entry, or a value that matches no choice) the call fails fast with a typed " +
           "choice-required error that lists the choices as `label = value`, and the item is " +
           "deleted; retry with rulesSelections set from that list.",
