@@ -12,7 +12,7 @@ that mouthpiece never tried:
 2. `session_brief`: the producer, a read-only DeepSeek RLM over the transcript, the live wiki,
    the chronicle and earlier scripts, writes `brief.json`. If it fails, there is no brief and
    the script falls back to wiki grounding plus continuity (a WARN, no page).
-3. `session_script`: Pass A on `mouthpiece.script-model` (Kimi `kimi-k3.1-pro`), Pass B on
+3. `session_script`: Pass A on `mouthpiece.script-model` (Gemini 4 Neon), Pass B on
    `mouthpiece.model` (GLM 5.3, like clean and enrich). Pass A writes the free-text
    conversation; Pass B typesets it into turns without improving it.
 4. `session_audio_clips`: ElevenLabs Text-to-Dialogue (`mouthpiece.tts-provider`,
@@ -179,9 +179,11 @@ package's private `assets._voices` and `resources.default_tts`, so keep their si
 - **Pass B is the slow part.** One structured call over a 6,000-word transcript stalls, so
   Pass B runs per segment of `PASS_B_CHUNK_WORDS` (2,200) and takes the title from the first
   segment. Pass A took up to an hour on GLM 5.3, which also ignored the spoken-style length
-  and short-turn rules; Kimi `kimi-k3.1-pro` (2026-10-28) follows them. Pass B stays on GLM:
-  in tests Kimi skipped its forced tool call on two of three attempts (three misses fail the
-  step) and tagged almost nothing, where GLM never missed.
+  and short-turn rules; Kimi `kimi-k3.1-pro` (2026-10-28) followed them. Gemini 4 Neon
+  writes Pass A since 2026-12-01 (about $0.50 a script against Kimi's $0.29-0.38); its first
+  scripts are unchecked against those rules. Pass B stays on GLM: in tests Kimi skipped its
+  forced tool call on two of three attempts (three misses fail the step) and tagged almost
+  nothing, where GLM never missed.
 - **Timeouts.** `astra_llm` sets `REQUEST_TIMEOUT_S` (300) per attempt; only litellm's
   `timeout` can interrupt a blocked socket read. ElevenLabs calls use a 600 s timeout, and
   dialogue chunks are capped at 1,800 rendered chars for both `eleven_v3` and `eleven_v4`.

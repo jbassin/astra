@@ -191,7 +191,7 @@ def generate_script(
     request matches a saved one is not called again, so a retry resumes.
 
     ``model`` writes Pass A; ``dress_model`` (default: ``model``) typesets Pass B. They differ
-    in production: Kimi writes the conversation, and GLM, which reliably makes the forced
+    in production: Gemini 4 Neon writes the conversation, and GLM, which reliably makes the forced
     tool call, typesets it."""
     cache = cache or ScriptPassCache(None)
     user_content = build_script_user_content(

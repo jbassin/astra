@@ -19,7 +19,7 @@
     script RUN_DIR [--model ID]
         write the roundtable script from RUN_DIR's dossier (Pass A roundtable + Pass B
         dressing): pass_a.txt, script.json, report.md. PAID (OpenRouter). Pass A runs on
-        --model, else mouthpiece.script-model (Kimi, as for the recaps), else
+        --model, else mouthpiece.script-model (Neon, as for the recaps), else
         mouthpiece.model; Pass B always on mouthpiece.model.
     render RUN_DIR
         PAID + LIVE: copy the script into ``episodes/<id>/``, synthesize it with the

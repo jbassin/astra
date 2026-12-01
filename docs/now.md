@@ -4,6 +4,11 @@ Updated 2026-11-30.
 
 ## In flight
 
+- **mouthpiece's Pass A moves to Gemini 4 Neon (2026-12-01, stakeholder call).**
+  `mouthpiece.script-model` is `openrouter/google/gemini-4-neon` ($3/$15 per 1M, priced in
+  `astra_llm`); Pass B, clean and enrich stay on GLM 5.3. Expect about $0.50 a script against
+  Kimi's $0.29-0.38. The next session's recap is Neon's first: check it against the length and
+  short-turn targets before the audio is trusted. Roll back by setting the key to Kimi again.
 - **portal builds and syncs PC sheets end to end (2026-11-30, #252 and the 0.6.1 follow-up).**
   ChoiceSet pickers are answered from `rulesSelections` or fail fast with `choice-required` and
   the choices listed; `delete-document` deletes any document (ADR 0045); `create-actor` makes
