@@ -93,7 +93,7 @@ def _llm_model(cfg: Config) -> str:
 
 
 def _script_model(cfg: Config) -> str:
-    """The recap script's Pass A model (`mouthpiece.script-model`, Kimi `kimi-k3.1-pro`):
+    """The recap script's Pass A model (`mouthpiece.script-model`, Gemini 4 Neon):
     only session_script reads it, and Pass B typesets on `_llm_model`. Empty falls back to
     `_llm_model`."""
     return cfg.mouthpiece.script_model or _llm_model(cfg)
