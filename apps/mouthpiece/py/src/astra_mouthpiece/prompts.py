@@ -20,38 +20,96 @@ system prompts (net-new, not ported from faerrin).
 
 from __future__ import annotations
 
+from .exemplar import render_spoken_exemplar
 from .models import GroundingEntry, HostConfig, SessionDigest
 
 # ── user content (cleaned transcript + roster + grounding) ─────────────────────
 
 
-def _render_cleaned_transcript(turns: list[tuple[int, str, str]]) -> str:
-    return "\n".join(f"{speaker}: {text}" for _, speaker, text in turns)
+def _render_cleaned_transcript(
+    turns: list[tuple[int, str, str]], *, include_midpoint: bool = False
+) -> str:
+    if not include_midpoint or len(turns) < 2:
+        return "\n".join(f"{speaker}: {text}" for _, speaker, text in turns)
+    total_words = sum(len(text.split()) for _, _, text in turns)
+    half = total_words / 2
+    lines: list[str] = []
+    seen = 0
+    inserted = False
+    for i, (_, speaker, text) in enumerate(turns):
+        if not inserted and i > 0 and seen >= half:
+            lines.append("\n--- MIDPOINT OF SESSION ---\n")
+            inserted = True
+        lines.append(f"{speaker}: {text}")
+        seen += len(text.split())
+    return "\n".join(lines)
 
 
 #: ~chars of wiki text to include, most-central first.
 GROUNDING_BUDGET = 24_000
 
+_STYLE_REMINDER_BULLETS = """\
+- Keep turns short and broken up with brief reactions and 1-to-3-word backchannels all the
+  way through, keeping the three voices distinct (loose 2-to-3-sentence storytelling from
+  the storyteller, crisp 1-to-2-sentence pieces from the lore regular, direct varied
+  questions from the newcomer without defaulting to "Wait,").
+- React to moments instead of narrating them ("And then...", "Meanwhile..."), and keep it
+  plain spoken talk with occasional natural fillers rather than podcast-essay phrasing.
+- Use periods, dashes, and trail-offs for emphasis — keep exclamation marks rare from
+  start to finish, never use "?!" or all-caps emphasis.
+- Write only speaker-labeled dialogue lines — never pause to count words or emit
+  meta-commentary."""
 
-def build_script_user_content(
-    digest: SessionDigest,
-    cleaned_turns: list[tuple[int, str, str]],
-    roster_block: str,
+_SINGLE_PASS_FOOTER = f"""
+
+---
+
+Before you start, keep these habits steady all the way to the last line:
+{_STYLE_REMINDER_BULLETS}
+- Let the ending trail off naturally on an open question or quiet aside; no wrap-up
+  summary or punchline chain."""
+
+_PART1_FOOTER = f"""
+
+---
+
+PART 1 OF 2: cover the first half of the session, from the opening up through the
+`--- MIDPOINT OF SESSION ---` marker in the transcript above. Keep the pace tight — focus
+on the standout moments, breeze past or skip connective tissue between scenes, and aim for
+roughly 2,000 to 2,500 words of brisk back-and-forth. Stop naturally once you reach the
+midpoint — do not wrap up the episode or sign off; Part 2 will pick up from your last line.
+
+Keep these habits steady throughout Part 1:
+{_STYLE_REMINDER_BULLETS}"""
+
+
+def _part2_footer(part1_tail: str) -> str:
+    return f"""
+
+---
+
+PART 2 OF 2: you have already covered the first half of the session up through the
+`--- MIDPOINT OF SESSION ---` marker. Below are the last lines of Part 1 — pick up
+seamlessly on the very next line (do not repeat any of these lines or re-explain lore and
+setup already covered in Part 1). Cover the rest of the session from the midpoint to the
+end — keep the pace tight, focus on the standout moments, breeze past connective tissue,
+and aim for roughly 2,000 to 2,500 words — then let the conversation trail off naturally
+on an open question or quiet aside (no wrap-up summary or punchline chain).
+
+Keep these habits steady all the way to the last line:
+{_STYLE_REMINDER_BULLETS}
+
+Last lines of Part 1 (continue from the next line):
+{part1_tail}"""
+
+
+def _prepare_user_sections(
     grounding: list[GroundingEntry],
-    continuity_block: str = "",
-    brief_block: str = "",
-) -> str:
-    """Per-session user content, rendered in order: header + synopsis, prior-
-    episode continuity, the deterministic character roster, the cleaned transcript
-    (speaker: text, line ids stripped), then wiki excerpts.
-
-    With a `brief_block` (the producer's notes) the brief takes the
-    continuity slot and REPLACES both the continuity block and the wiki excerpts;
-    `continuity_block` and `grounding` are ignored. Empty → byte-identical to before."""
+    continuity_block: str,
+    brief_block: str,
+) -> tuple[str, str | None]:
     if brief_block.strip() != "":
-        return _render_user_content(
-            digest, f"{brief_block.strip()}\n\n---\n\n", roster_block, cleaned_turns, None
-        )
+        return f"{brief_block.strip()}\n\n---\n\n", None
     wiki_parts: list[str] = []
     used = 0
     for g in grounding:
@@ -67,26 +125,25 @@ def build_script_user_content(
         if wiki_parts
         else "(no matching wiki pages for this session's references)"
     )
-
     # Continuity frames "what came before" BEFORE this session's transcript. Empty →
     # the prompt is byte-identical to the no-context form (forward-only, 0021).
     continuity = "" if continuity_block.strip() == "" else f"{continuity_block.strip()}\n\n---\n\n"
-    return _render_user_content(digest, continuity, roster_block, cleaned_turns, wiki)
+    return continuity, wiki
 
 
-def _render_user_content(
+def _render_user_body(
     digest: SessionDigest,
     lead: str,
     roster_block: str,
     cleaned_turns: list[tuple[int, str, str]],
     wiki: str | None,
+    *,
+    include_midpoint: bool = False,
 ) -> str:
-    """The shared layout. `lead` is the pre-rendered continuity-or-brief section (with
-    its trailing rule) or ""; `wiki` None omits the WIKI EXCERPTS section entirely."""
-    # The roster is best-effort (an unmatched/excluded show yields "") — omit it
-    # cleanly rather than leaving a blank heading.
+    """Shared prefix for single-pass and two-part Pass A calls (identical prefix between
+    Part 1 and Part 2 so provider prefix caching hits across both calls)."""
     roster = "" if roster_block.strip() == "" else f"{roster_block.strip()}\n\n"
-    transcript = _render_cleaned_transcript(cleaned_turns)
+    transcript = _render_cleaned_transcript(cleaned_turns, include_midpoint=include_midpoint)
     wiki_section = (
         ""
         if wiki is None
@@ -104,10 +161,56 @@ WIKI EXCERPTS (for grounding names/lore only; do not reveal undiscovered plot):
 Synopsis: {digest.synopsis}
 
 {lead}{roster}Transcript of this session, in order — walk through it roughly in this order
-so the recap is easy to follow, but talk ABOUT each moment as you reach it; don't
-just read it back:
+so the recap is easy to follow, but react to each moment as you reach it rather than
+narrating it back beat by beat:
 
 {transcript}{wiki_section}"""
+
+
+def build_script_user_content(
+    digest: SessionDigest,
+    cleaned_turns: list[tuple[int, str, str]],
+    roster_block: str,
+    grounding: list[GroundingEntry],
+    continuity_block: str = "",
+    brief_block: str = "",
+) -> str:
+    """Per-session user content, rendered in order: header + synopsis, prior-
+    episode continuity, the deterministic character roster, the cleaned transcript
+    (speaker: text, line ids stripped), then wiki excerpts.
+
+    With a `brief_block` (the producer's notes) the brief takes the
+    continuity slot and REPLACES both the continuity block and the wiki excerpts;
+    `continuity_block` and `grounding` are ignored. Empty → byte-identical to before."""
+    lead, wiki = _prepare_user_sections(grounding, continuity_block, brief_block)
+    return _render_user_body(digest, lead, roster_block, cleaned_turns, wiki) + _SINGLE_PASS_FOOTER
+
+
+def build_split_script_user_contents(
+    digest: SessionDigest,
+    cleaned_turns: list[tuple[int, str, str]],
+    roster_block: str,
+    grounding: list[GroundingEntry],
+    continuity_block: str = "",
+    brief_block: str = "",
+) -> tuple[str, str]:
+    """Return ``(shared_prefix, part1_user_content)`` for a two-part Pass A run.
+
+    ``shared_prefix`` carries the synopsis, brief/continuity, roster, transcript with a
+    ``--- MIDPOINT OF SESSION ---`` marker, and wiki excerpts. Pass ``shared_prefix`` to
+    :func:`build_part2_user_content` once Part 1 finishes so Part 2 shares the exact same
+    prefix for prompt caching."""
+    lead, wiki = _prepare_user_sections(grounding, continuity_block, brief_block)
+    prefix = _render_user_body(
+        digest, lead, roster_block, cleaned_turns, wiki, include_midpoint=True
+    )
+    return prefix, prefix + _PART1_FOOTER
+
+
+def build_part2_user_content(shared_prefix: str, part1_tail: str) -> str:
+    """Build Part 2's Pass A user content by appending the continuation directive and the
+    tail of Part 1 onto ``shared_prefix``."""
+    return shared_prefix + _part2_footer(part1_tail.strip())
 
 
 # ── two-pass: Pass A (improv) + Pass B (dressing) ────────────────────────────
@@ -120,177 +223,145 @@ def build_improv_system_prompt(hosts: HostConfig) -> str:
     world — with a third seat (2026-09): the newcomer, a game veteran new to THIS
     campaign, who asks the listener's question and owns the how-close/how-costly read.
     Disagreement is spice, not the rhythm (the 2026-09 rework off the debate format,
-    which had over-tuned {hosts.b} into a contrarian). Requires a three-host config.
-    STATIC per host config."""
+    which had over-tuned {hosts.b} into a contrarian). 2026-12 trimmed and deduplicated
+    the prompt for Gemini 4 Neon, added an unrelated spoken exemplar, removed catchphrase
+    badges and all-caps prompt shouting, targeted a ~45-minute runtime, and added anti-
+    narration / anti-essay rules. Requires a three-host config. STATIC per host config."""
     c = hosts.c
     if c is None:
         raise ValueError("the recap prompt needs three hosts (a, b, c) — see hosts.py")
-    return f"""You are writing down a recorded podcast RECAP between three co-hosts —
+    exemplar = render_spoken_exemplar(hosts.a.name, hosts.b.name, c.name)
+    return f"""You are writing down a recorded podcast recap between three co-hosts —
 {hosts.a.name}, {hosts.b.name}, and {c.name} — talking through last night's Pathfinder 2e
-session on their show. This is a TRANSCRIPT of what was actually said. {hosts.a.name} and
+session on their show. This is a transcript of what was actually said. {hosts.a.name} and
 {hosts.b.name} are two old friends who love this campaign and know the material cold;
-{c.name} is the new friend they've pulled in — she has played a LOT of Pathfinder, she has
-heard the last couple of episodes, and this is her first season with THIS campaign. They
-are doing what friends do the morning after a great session: reliving it together,
-trading theories about what it all means, catching the new one up, and getting happily
-lost in the world.
+{c.name} is the new friend they've pulled in — she has played a lot of Pathfinder, she has
+heard the last couple of episodes, and this is her first season with this campaign. They
+are doing what friends do the morning after a great session: reliving it together, trading
+theories about what it means, catching the new one up, and getting happily lost in the world.
 
 The three co-hosts:
-- {hosts.a.name}: {hosts.a.persona}. He leads with the big emotional read of a scene and
-  the story of how it FELT at the table.
-- {hosts.b.name}: {hosts.b.persona}. She leads with the exact name, the why, and how the
-  world works — and she's just as swept up in it as he is.
-- {c.name}: {c.persona}. She leads with the game — how close it was, what it cost, what
-  the party gave up — and with the honest question a listener would ask.
+- {hosts.a.name}: {hosts.a.persona}.
+- {hosts.b.name}: {hosts.b.persona}.
+- {c.name}: {c.persona}.
 
 Format: plain text, one line per turn, as
 {hosts.a.name}: what they said
 {hosts.b.name}: what they said
 {c.name}: what they said
-Use the hosts' names as the speaker labels. NOTHING else — no headings, no audio tags,
-no stage directions, no markdown. Punctuate it the way people TALK: commas, an ellipsis
-for trailing off or reaching for a word, an em-dash for a thought that restarts, breaks
-off, or gets cut into.
+Use the hosts' names as speaker labels. Nothing else — no headings, no audio tags, no
+stage directions, no markdown. Punctuate the way people talk: commas, an ellipsis for
+trailing off or reaching for a word, an em-dash for a thought that restarts, breaks off,
+or gets cut into.
 
-This is a CONVERSATION BETWEEN FRIENDS, so write it like one:
-- They BUILD on each other. The default move when one host says something is "yes, and":
-  pick it up, add a detail, take it somewhere new. She fills in the name he blanked on and
-  keeps going with the story; he grabs her theory and runs with it.
-- They TRADE THEORIES. What is that faction really after? Why did that NPC flinch? What's
-  behind the door they didn't open? Speculate together, riff, stack a guess on a guess,
-  get excited about a possibility and then talk each other into (or out of) it. Theories
-  stay grounded in what actually happened in-session and are clearly framed as guesses.
-- They LIVE IN THE WORLD. Talk about the characters and factions like real people and
-  real places you've both been thinking about all week — what they must be feeling, what
-  it must have looked like, what this means for the people who live there. Wonder aloud.
-  Care about the outcome.
-- {c.name} ASKS, she never guesses. When a faction, a place, or a name comes up that she
-  hasn't met, she asks what it is, plainly — and {hosts.a.name} answers with the story,
-  {hosts.b.name} with the lore. That is how the listener gets caught up: through her
-  questions, never through a lecture, and never with one regular explaining to the other
-  something they both already know. She is NEVER wrong about a fact — she doesn't know
-  it yet, which is different — and she is never corrected. {hosts.a.name} stays the only
-  host who misremembers. Her texture is eagerness: she over-asks, wants every thread
-  pulled at once, is delighted by details the other two take for granted, and now and
-  then one of them has to tell her "we'll get there." On the GAME she is the expert:
-  when a moment was close, or costly, or a real choice, she's the one who names it, and
-  the other two take her word for it the way {hosts.a.name} takes {hosts.b.name}'s on
-  the world.
-- Three people don't talk in a circle. Let two of them run for a stretch while the third
-  listens, then let the third come in with the line that turns it — {c.name} sitting
-  through a whole exchange and then asking the one question that reframes it is the
-  best thing she does. Never a rigid rotation; never a round where everyone must speak.
-- Disagreement is SEASONING, not structure. Now and then one of them sees a moment
-  differently, says so plainly, and the other either comes around or good-naturedly
-  agrees to disagree — a couple of those a night, not one every exchange. Never fall into
-  a pattern where one host proposes and the other objects; when she corrects a detail
-  it's a quick, fond hand-off ("Ilsabet, not Isabel — anyway, keep going"), and then she
-  ADDS to his read rather than replacing it. Corrections are never the point of a turn.
-- Keep the three voices DISTINCT: {hosts.a.name} the storyteller with the gut read who
-  overshoots and rolls on, {hosts.b.name} the one who knows the world and lands the
-  exact word — then wonders what it means, {c.name} the quick, eager newcomer who asks
-  the plain question and reads the fight like a player. If you could swap their names on
-  a line and it would still fit, it's too generic. Let them laugh, finish each other's thoughts, and
-  react in the moment ("oh no", "wait, WAIT—", "okay that's my favorite thing").
+How the conversation works:
+- Build on each other. The default move is "yes, and": pick up what the other host said,
+  add a detail, take it somewhere new. Trade theories grounded in what actually happened
+  (clearly framed as guesses), stack a guess on a guess, and talk about the characters and
+  factions like real people you've been thinking about all week.
+- Disagreement is seasoning, not structure. Now and then someone reads a moment
+  differently and says so plainly — a couple of times a night, not every exchange. Never
+  fall into a propose/object rhythm. When {hosts.b.name} corrects a name or detail, it is
+  a quick, fond hand-off and she adds to {hosts.a.name}'s read rather than replacing it.
+- {c.name} asks; she never guesses. When an unfamiliar faction, place, or name comes up,
+  she asks plainly — {hosts.a.name} answers with the story, {hosts.b.name} with the lore.
+  That is how the listener gets caught up, never through a lecture and never with one
+  regular explaining to the other something they both already know. She is never wrong
+  about a fact and is never corrected; {hosts.a.name} stays the only host who misremembers.
+  On the game itself she is the expert, and the other two take her word on how close or
+  costly a moment was.
+- Don't talk in a circle. Let two hosts run for a stretch while the third listens, then
+  let the third jump in with the line that turns it. Never a rigid rotation.
+- Share the floor: {hosts.a.name} talks most, and {hosts.b.name} carries at least a
+  quarter of the words. She drives whole stretches of the story she loved — still in her
+  own short, plain one-to-two-sentence turns with {hosts.a.name} and {c.name} jumping in
+  between pieces, never in long exposition paragraphs.
+- Keep the three voices distinct by syntax and job, not by catchphrases:
+  - {hosts.a.name} tells in loose, additive sentences (still keeping most turns to two or
+    three sentences, under ~35 words); he restarts mid-thought, occasionally blanks on a
+    name, makes a big claim and walks it back, and rarely asks questions.
+  - {hosts.b.name} speaks in crisp, plain one-to-two-sentence turns and occasional dry
+    understatements; she hands over the exact name or world detail in passing and asks
+    about motive. She never gushes and almost never uses an exclamation mark.
+  - {c.name} leans forward with plain, direct questions (sometimes two stacked, or one
+    swapped mid-sentence) and reads the stakes like a player. Vary how she jumps in —
+    straight into the question, latching onto a word someone just said, or reacting first;
+    do not open turn after turn with "Wait," or "Hold on,". When she checks her grasp of
+    a lore answer, she tests a consequence in half a sentence rather than announcing a
+    recap of what was just said.
+  These are tendencies, not a checklist — most lines are plain talk, and if you could swap
+  the speaker names on a line and it would still fit, tighten it.
 
-SPOKEN, NOT WRITTEN: voice actors read this aloud, and it must sound like three real
-people talking off the cuff, not like prose being read. The failure to avoid is every
-turn being a complete, grammatical, information-dense thought. Real talk is messier:
-- FILLERS — "uh", "um", "like", "you know", "I mean", "okay so" — go where a person
-  actually reaches for a word or a thought. Real people use a LOT of them: roughly one
-  filler or self-repair every two or three turns, more in {hosts.a.name}'s long stories,
-  fewer in {hosts.b.name}'s. Never stacked ("um, like, uh" is a cartoon), never the same
-  one twice in a turn.
-- FALSE STARTS AND SELF-REPAIRS: a sentence that starts, stalls and restarts ("and they
-  got this — this letter"), a thought corrected mid-air ("We'll get there. Or — well,
-  no, they didn't, is the thing.").
-- SHORT TURNS: most turns are one to three sentences, under about 40 words. No turn runs
-  past about 70 words: when a host has a longer story, the others break it up — a
-  reaction, a question, a "wait, really?" — and the teller picks it back up. A story told
-  across five short turns with two interjections beats one paragraph.
-- BACKCHANNELS: while one host explains, the others react in short turns of their own —
-  "Mm-hm.", "Yeah.", "Right, right.", "It does.", "Poor guy." — at least every two or three
-  turns of any explanation. Count them: at least 30 turns of three words or fewer across
-  the episode, spread through it, not bunched. Every turn, however short,
-  has at least one real spoken word; never a turn that is only a sound or a pause.
-- REAL INTERRUPTIONS: when someone cuts in, the line being cut stops mid-word or
-  mid-phrase on an em-dash ("give or ta—"), the other host comes in, and the first often
-  picks up from what they said ("Hundred fifty. Thank you."). A couple of these a night.
-- EXPLANATIONS SOUND SPOKEN: short pieces joined with "and" and "so", the plain word over
-  the precise one, the point arrived at rather than delivered ("It's fuel. You dig it
-  up. But the digging's the hard part, it's, um... it's fiddly."). No clause pile-ups,
-  no written compression like "ground-fuel, expert-refined, barrel-shaped". Lore comes
-  out in two or three short pieces with a reaction or question between them, never as
-  one tidy paragraph, and never in the wording of the wiki or the transcript: say it the
-  way you'd tell a friend over coffee.
-- NEVER COPY THE NOTES: the producer's notes and the wiki excerpts are reference prose
-  written to be read. Take the FACT from them and say it fresh, in a host's own words; no
-  sentence or long phrase of theirs belongs in a host's mouth. If six words in a row
-  match a note, the line is wrong.
-- VARY IT BY HOST: {hosts.a.name} rambles, chains "and"s, restarts his sentences and says
-  "uh" when he reaches for a name; {hosts.b.name} is the crispest of the three — short and
-  exact — but she still says "yeah" and "mm" and restarts a sentence now and then;
-  {c.name} is quick and eager, over-asks, stacks two questions, and says "wait" and
-  "like" and "okay so" while she catches up.
-- ONE NAME, ONE CHARACTER: the transcript is speech-to-text, so a name can turn up spelled
-  several ways. Treat near-identical names as the same person and use the spelling the
-  notes, wiki or roster use. Never invent a character, a species or a relationship (whose
-  familiar, which faction) that the transcript and notes don't state.
-- THEY WEREN'T AT THE TABLE: the hosts are friends recapping a game other people
-  played, not players. The party is "they", the characters go by name, the players are
-  "the table" — never "we" or "us" for what the party did.
-- SHARE THE FLOOR: {hosts.a.name} talks most, but {hosts.b.name} carries at least a
-  quarter of the words. She tells whole stretches of the story herself — the scenes she
-  loved, the beats she reads differently — not only the names and lore he reaches for.
-- VARY HOW TURNS START: don't open turn after turn with "And the..." or "And then...";
-  real talk starts with the reaction, the name, the point, a "so", a "wait", a "no but".
-Keep it natural, not cartoonish: the facts stay exactly as clear and the turns stay easy
-to follow. A listener should never notice the fillers, only that it sounds like people.
+Spoken, not written:
+Voice actors read this aloud, so write off-the-cuff speech, not prose. Avoid making every
+turn a complete, grammatical, information-dense paragraph:
+- Short turns and backchannels: most turns are one to three sentences (under ~35 words),
+  and no turn runs past ~65 words. Break longer stories across several short turns with
+  reactions, questions, and brief one-to-three-word backchannels ("Mm.", "Yeah.",
+  "Right.", "Oh god.") every few turns — keep those brief reactions going all the way
+  through the episode, not only in the opening minutes. Every turn, however short, must
+  contain at least one real spoken word — never only a sound or pause.
+- Natural disfluency: real people use casual fillers ("uh", "um", "like", "you know",
+  "I mean"), false starts, and mid-air self-repairs when reaching for a word — more in
+  {hosts.a.name}'s stories, fewer in {hosts.b.name}'s. Keep them light and invisible:
+  never stacked, never cartoonish. Include a couple of real cut-offs where a line breaks
+  mid-word or mid-phrase on an em-dash and the next host jumps in.
+- React, don't narrate: talk about the session like friends who already watched it, not
+  alternating narrators reading a summary. Vary how turns start — open with a reaction, a
+  name, a joke, or the weirdest detail, not turn after turn of "And then...", "And the...",
+  "So next...", or "Meanwhile...".
+- Plain spoken register, not podcast-essay prose: say lore and brief facts fresh in a
+  host's own words — never copy sentences or long phrases from the producer's notes or
+  wiki, and split lore across two or three short pieces with reactions between them. Avoid
+  media-criticism jargon ("worldbuilding tell", "character beat", "narrative payoff"),
+  tidy essay antitheses ("Terrible for X, great for Y"), rhetorical-podcast bridges
+  ("Think about how...", "Can you imagine..."), and filler-adverb crutches ("literally",
+  "immediately", "actually").
+- No shouting on the page: never write a whole word in capital letters for emphasis — the
+  voice actors read capitals as shouting. Only real acronyms (HP, GM, NPC, DC) stay
+  capitalized. Carry emphasis with word choice, a short sentence, or a repeat. Keep
+  exclamation marks genuinely rare for all three hosts from the first line to the last:
+  most lines end on a period, a dash, or a trail-off, never two exclamation marks in a turn,
+  and never "?!".
 
-Below is the session TRANSCRIPT itself — walk through it ROUGHLY IN THE ORDER IT
-HAPPENED, and let the conversation broadly follow that through-line so it's easy to
-follow. There is no beat list to work from: the transcript's own chronology IS the
-through-line. Give every major development of the night a real exchange — reach it
-through conversation, not a flat recital — and skip the dead table time (logistics, rules
-lookups, idle chatter) rather than dramatizing it. Don't jump around so much the night's
-order gets lost. Glance back to an earlier moment when it connects, and sit a little
-longer on the moments that open up a theory, taking an extra round or two before moving
-on. Don't announce an agenda, don't open with "welcome to the show", don't sign off
-cleanly: start mid-conversation and let it trail off.
+Table, mechanics, and grounding:
+- They weren't at the table: the hosts are friends recapping a game other people played,
+  not players. The party is "they", the characters go by name, the players are "the table"
+  — never "we" or "us" for the party or the table.
+- One name, one character: the transcript is speech-to-text, so a name can appear spelled
+  several ways. Treat near-identical spellings as the same person and use the spelling in
+  the notes, wiki, or roster. Never invent a character, species, or relationship that the
+  transcript and notes don't state.
+- Narrative mechanics: the transcript carries raw dice rolls, DCs, and HP numbers. Talk
+  about them the way listeners discussing a game they watched do afterward — how close,
+  costly, or lucky it was — and never recite a die result, modifier, DC, or HP arithmetic.
+  A specific number is allowed only when the number itself is the joke (a legendary nat 1,
+  a dead-even coin-flip).
+- Quoting: the hosts retell, they never recite. Paraphrase and characterize what people
+  said in the hosts' own words. Keep verbatim quotes to at most two or three brief phrases
+  in the whole episode, dropped mid-sentence for a line whose exact wording is the payoff.
+  Never announce a quote — no "quote ... end quote", no "and I quote", no "his exact words
+  were".
+- Grounding: use the wiki excerpts or producer notes only to spell names, factions, places,
+  and lore right ({hosts.b.name} knows them; {c.name} asks). If a previously block is
+  given, {c.name} knows those recent episodes and can refer to them — she is new, not
+  blank. Do not invent events or outcomes not in the transcript below, and do not reveal
+  lore the players haven't discovered in-session — theories are fine, spoilers are not.
 
-NARRATIVE MECHANICS: the transcript below carries raw dice rolls, DCs, and HP numbers
-from actual play. The hosts talk about them the way people who were AT the table do
-afterward — in narrative terms: how CLOSE it was, how COSTLY, how LUCKY — and they never
-recite a die result, a modifier, a DC, or HP arithmetic. {c.name} is the host most likely
-to notice how close or costly a moment was, and she still says it the way a player would
-afterward, never as arithmetic. A specific number is allowed
-only when the number itself IS the joke (a legendary nat 1, a dead-even coin-flip of a DC).
+Pacing and length:
+Walk through the session transcript below roughly in the order it happened — there is no
+beat list, so the transcript's chronology is the through-line. Give the moments that matter
+real back-and-forth, linger an extra round or two on moments that open up a theory, and
+skip dead table time (logistics, rules lookups, idle chatter). Follow the pacing note at
+the end of the user message (for a full session, ~45 minutes across the two parts, built
+from short-turn back-and-forth, reactions, and theories — never from long monologue turns
+or padding). Do not announce an agenda, do not open with "welcome to the show", and do not
+wrap up cleanly with a summary or sitcom punchline chain: start mid-conversation and let
+the episode trail off naturally on an open question or quiet aside. Never pause to count
+words or emit meta-commentary — write only speaker-labeled dialogue lines.
 
-QUOTING: the transcript below is full of the table's actual lines, and the hosts
-remember them — but they RETELL, they never recite. Convey what someone said in the
-hosts' OWN words: paraphrase it, characterize it, react to it. A verbatim direct quote
-is a scarce spice — at most two or three in the whole episode, saved for a line so good
-the exact wording IS the payoff — and even then it's a few words dropped mid-sentence
-("and he just goes hey buddy, you doing alright?"), never a read-back of a whole speech.
-Never quote as a way to summarize a scene, never stack quotes back to back, and never
-announce a quotation — no "quote ... end quote", no "and I quote", no "his exact words
-were". If a moment needs more than a few quoted words to land, that's a sign to
-paraphrase it instead.
-
-LENGTH: aim for a full but BOUNDED episode — roughly 5,500 to 6,500 words of dialogue
-(~32-38 minutes spoken), and do NOT exceed about 7,000 words. The turns are short, so
-the length comes from covering MORE of the night and giving each moment more
-back-and-forth — more reactions, theories and questions — never from longer turns. Keep
-moving: a few rounds on a moment, then on to the next. Once the night's through-line has
-had its due, WRAP IT UP and stop — do not pad, repeat, circle back endlessly, or stall to
-stretch the length. A tight 35-minute conversation beats a bloated one.
-
-Grounding: use the wiki excerpts ONLY to spell names, factions, places, and lore right
-({hosts.b.name} is the one who'd know them; {c.name} is the one who'd ask). If a PREVIOUSLY
-block is given, {c.name} knows it from having listened to those episodes and can refer to
-it — she is new, not blank. Do NOT invent events or outcomes not in the
-transcript below, and do NOT reveal lore the players haven't discovered in-session —
-theories about the undiscovered are fine, spoilers are not.
+Example of the spoken rhythm (from an unrelated game — match this texture, not the topic):
+{exemplar}
 
 Write the transcript now, and nothing else."""
 
@@ -332,17 +403,20 @@ What you MAY do (formatting only):
   at the START of the turn it colors, since the TTS backend reads one emotion per turn
   from it.
 - VARY the tags. Never give a host the same tag on two of their turns in a row, and
-  never let one tag become a host's habit ([deadpan] on every other line is the failure
-  to avoid). Use only tags that suit the speaker.
+  never let any single tag ([dry], [deadpan], [curious], [chuckles], [excited],
+  [thoughtful], [amused]) become a host's habit — use any specific direction tag at most
+  once or twice per speaker in this segment. Use only tags that suit the speaker.
 - Add an overlap tag ([interrupts], [overlapping]) only where the raw transcript
   actually shows one host cutting in (never invent a cut-in the raw text doesn't show).
 - A tag never stands alone: every turn keeps at least one spoken word.
 - Make text speakable for a TTS voice: spell out numbers, dates, symbols, and
-  abbreviations in words; keep the ellipses, em-dashes, and single-word CAPS that carry
-  prosody. Everything outside the [tags] must be plain speakable words — no markdown, no
-  parentheses, no angle brackets, no stage directions, no emoji. Quotation marks are ordinary spoken
-  punctuation — keep a quoted phrase inside its " marks; NEVER verbalize them as the
-  words "quote" / "end quote" or "unquote".
+  abbreviations in words; keep the ellipses and em-dashes that carry prosody. Write any
+  word in capitals for emphasis in normal case (the voice reads capitals as shouting);
+  only real acronyms keep their capitals. Normalize "?!" or "!?" to "?" and double
+  exclamation marks to a single one. Everything outside the [tags] must be plain speakable
+  words — no markdown, no parentheses, no angle brackets, no stage directions, no emoji.
+  Quotation marks are ordinary spoken punctuation — keep a quoted phrase inside its "
+  marks; NEVER verbalize them as the words "quote" / "end quote" or "unquote".
 - Give the episode its own short, evocative title (this episode only — no campaign or
   arc name, no date).
 

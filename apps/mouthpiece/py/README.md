@@ -14,7 +14,12 @@ that mouthpiece never tried:
    the script falls back to wiki grounding plus continuity (a WARN, no page).
 3. `session_script`: Pass A on `mouthpiece.script-model` (Gemini 4 Neon), Pass B on
    `mouthpiece.model` (GLM 5.3, like clean and enrich). Pass A writes the free-text
-   conversation; Pass B typesets it into turns without improving it.
+   conversation; Pass B typesets it into turns without improving it. For a session of
+   `PASS_A_SPLIT_MIN_WORDS` (2,000) cleaned words or more, Pass A is two calls: Part 1 up to
+   a midpoint marker, then Part 2 from the midpoint, given Part 1's last `PASS_A_TAIL_LINES`
+   (24) lines. Lines Part 2 repeats from that tail are dropped, and every Pass A line that
+   doesn't start with a host's name is dropped before Pass B, so leaked model reasoning
+   never becomes dialogue.
 4. `session_audio_clips`: ElevenLabs Text-to-Dialogue (`mouthpiece.tts-provider`,
    `mouthpiece.elevenlabs-model`, `mouthpiece.elevenlabs-stability`).
 5. `session_episode`: ffmpeg assembly, then it writes the `.last-rendered` sentinel.
@@ -180,8 +185,17 @@ package's private `assets._voices` and `resources.default_tts`, so keep their si
   Pass B runs per segment of `PASS_B_CHUNK_WORDS` (2,200) and takes the title from the first
   segment. Pass A took up to an hour on GLM 5.3, which also ignored the spoken-style length
   and short-turn rules; Kimi `kimi-k3.1-pro` (2026-10-28) followed them. Gemini 4 Neon
-  writes Pass A since 2026-12-01 (about $0.50 a script against Kimi's $0.29-0.38); its first
-  scripts are unchecked against those rules. Pass B stays on GLM: in tests Kimi skipped its
+  writes Pass A since 2026-12-01.
+- **The Neon prompt (2026-12-01).** Each part asks for 2,000-2,500 words, because Neon
+  overshoots by about 1.7 times: the whole script lands near 8,000 words (about 45 minutes).
+  On 2026-12-1 the tuned prompt wrote 7,904 words for $0.65. Asked for 7,500-8,500 words in
+  one call, Neon wrote about 12,600, then its reasoning leaked into the last 19 turns ("I am
+  in the final output") and Pass B typeset it as dialogue: that is why Pass A is split and
+  filtered. On the old prompt Neon wrote all-caps emphasis (the voices shout it) and gave
+  all three hosts the same tics; the prompt now bans caps, keeps exclamation marks rare,
+  tells the hosts apart by sentence shape and job rather than catchphrases (named
+  catchphrases became tics on every line), and shows the rhythm with an unrelated example
+  dialogue. Pass B also turns caps emphasis into normal case. Pass B stays on GLM: in tests Kimi skipped its
   forced tool call on two of three attempts (three misses fail the step) and tagged almost
   nothing, where GLM never missed.
 - **Timeouts.** `astra_llm` sets `REQUEST_TIMEOUT_S` (300) per attempt; only litellm's
