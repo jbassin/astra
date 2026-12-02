@@ -136,7 +136,7 @@ mouthpiece {
     // The model that writes the recap script (session_script's Pass A only). Clean, enrich
     // and Pass B's typesetting stay on `model` above: Kimi skipped Pass B's forced tool call
     // on two of three attempts in one test, where GLM never did. Gemini 4 Neon since
-    // 2026-12-01 (stakeholder call): about $0.50 a script ($3/$15 per 1M; ~55K in, ~20K out).
+    // 2026-12-01 (stakeholder call): about $0.65 a script ($3/$15 per 1M; two Pass A calls).
     // Before that, Kimi `kimi-k3.1-pro` from 2026-10-28, which hit the length and short-turn
     // targets GLM 5.3 missed (7,334 words and 36 short turns against GLM's 5,321 and 8) at
     // $0.29-0.38 a script. Set it to "openrouter/moonshotai/kimi-k3.1-pro" to roll back

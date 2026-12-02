@@ -13,6 +13,8 @@ only path now.
 
 from __future__ import annotations
 
+import logging
+import re
 from typing import Any
 
 from astra_llm import LlmClient, TextRequest, ToolCallRequest
@@ -22,16 +24,30 @@ from .prompts import (
     build_dressing_system_prompt,
     build_dressing_user_content,
     build_improv_system_prompt,
+    build_part2_user_content,
     build_script_user_content,
+    build_split_script_user_contents,
 )
 from .schemas import script_tool
 from .script_cache import ScriptPassCache, pass_key
+
+log = logging.getLogger(__name__)
 
 #: A 30-40 minute episode is a large output; give the model ample room. Raised
 #: 32k→64k with GLM 5.3: its reasoning tokens share this budget (see clean.py). Raised
 #: 64k→128k after the long 2026-10-1 session's Pass A hit 64k on all four attempts
 #: (GLM 5.3's OpenRouter completion cap is 131,072).
 DEFAULT_SCRIPT_MAX_TOKENS = 128_000
+
+#: Minimum cleaned-transcript word count to split Pass A into two continuation calls
+#: (first half up to midpoint → second half from midpoint to end). Splitting resets
+#: style attention halfway through, avoids 12k-word context rot / CoT leaks, and keeps
+#: both calls sharing an identical input prefix for prompt caching. Short transcripts and
+#: tiny test fixtures stay single-pass.
+PASS_A_SPLIT_MIN_WORDS = 2_000
+
+#: Trailing lines of Pass A Part 1 handed to Part 2 for a seamless pickup.
+PASS_A_TAIL_LINES = 24
 
 #: Max words of Pass A transcript fed to a single Pass B typesetting call. Pass B emits a
 #: whole segment as one structured tool call; GLM's structured output is reliable up to a
@@ -43,7 +59,51 @@ PASS_B_CHUNK_WORDS = 2_200
 
 
 class ScriptParseError(ValueError):
-    """Raised when the model's tool input doesn't match the expected script shape."""
+    """Raised when the model's output doesn't match the expected script shape."""
+
+
+def sanitize_pass_a_transcript(raw: str, hosts: HostConfig) -> str:
+    """Keep only lines starting with a valid host speaker label (``Name: text``).
+
+    Drops blank lines, headings, and any leaked reasoning/meta-commentary lines so Pass B
+    can never turn unlabelled model thoughts into host dialogue. Raises
+    :class:`ScriptParseError` if no speaker-labeled turns remain.
+    """
+    names = [hosts.a.name, hosts.b.name] + ([hosts.c.name] if hosts.c else [])
+    canonical = {n.casefold(): n for n in names}
+    pattern = re.compile(
+        r"^\s*(?:\*\*|__)?("
+        + "|".join(re.escape(n) for n in names)
+        + r")(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*(.+?)\s*$",
+        re.IGNORECASE,
+    )
+    kept: list[str] = []
+    dropped = 0
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        match = pattern.match(line)
+        if match is None:
+            dropped += 1
+            continue
+        speaker = canonical[match.group(1).casefold()]
+        kept.append(f"{speaker}: {match.group(2)}")
+    if dropped:
+        log.warning("Pass A sanitizer dropped %d non-speaker line(s)", dropped)
+    if not kept:
+        raise ScriptParseError("Pass A produced no speaker-labeled turns")
+    return "\n".join(kept)
+
+
+def _dedupe_part2_seam(part1_lines: list[str], part2_lines: list[str]) -> list[str]:
+    """Drop leading lines of Part 2 that repeat the tail of Part 1."""
+    if not part1_lines or not part2_lines:
+        return part2_lines
+    tail_norm = {" ".join(ln.split()).casefold() for ln in part1_lines[-PASS_A_TAIL_LINES:]}
+    start = 0
+    while start < len(part2_lines) and " ".join(part2_lines[start].split()).casefold() in tail_norm:
+        start += 1
+    return part2_lines[start:]
 
 
 def _parse_turn(value: Any, i: int) -> ScriptTurn:
@@ -163,6 +223,87 @@ def dress_transcript(
     return Script(session_id=session_id, title=title, hosts=hosts, turns=turns)
 
 
+def _call_pass_a_once(
+    client: LlmClient,
+    *,
+    system: str,
+    user_content: str,
+    hosts: HostConfig,
+    model: str | None,
+    max_tokens: int,
+    cache: ScriptPassCache,
+) -> str:
+    key = pass_key(
+        "a", model=model, max_tokens=max_tokens, system=system, user_content=user_content
+    )
+    transcript = cache.get_text(key)
+    if transcript is None:
+        raw = client.call_text(_text_req(system, user_content, model, max_tokens))
+        transcript = sanitize_pass_a_transcript(raw, hosts)
+        cache.put_text(key, transcript)
+    else:
+        transcript = sanitize_pass_a_transcript(transcript, hosts)
+    return transcript
+
+
+def _run_pass_a(
+    client: LlmClient,
+    digest: SessionDigest,
+    cleaned_turns: list[tuple[int, str, str]],
+    grounding: list[GroundingEntry],
+    hosts: HostConfig,
+    *,
+    roster_block: str,
+    model: str | None,
+    max_tokens: int,
+    continuity_block: str,
+    brief_block: str,
+    cache: ScriptPassCache,
+) -> str:
+    system = build_improv_system_prompt(hosts)
+    transcript_words = sum(len(text.split()) for _, _, text in cleaned_turns)
+    if transcript_words < PASS_A_SPLIT_MIN_WORDS:
+        user_content = build_script_user_content(
+            digest, cleaned_turns, roster_block, grounding, continuity_block, brief_block
+        )
+        return _call_pass_a_once(
+            client,
+            system=system,
+            user_content=user_content,
+            hosts=hosts,
+            model=model,
+            max_tokens=max_tokens,
+            cache=cache,
+        )
+
+    shared_prefix, part1_user = build_split_script_user_contents(
+        digest, cleaned_turns, roster_block, grounding, continuity_block, brief_block
+    )
+    part1 = _call_pass_a_once(
+        client,
+        system=system,
+        user_content=part1_user,
+        hosts=hosts,
+        model=model,
+        max_tokens=max_tokens,
+        cache=cache,
+    )
+    part1_lines = part1.splitlines()
+    tail = "\n".join(part1_lines[-PASS_A_TAIL_LINES:])
+    part2_user = build_part2_user_content(shared_prefix, tail)
+    part2 = _call_pass_a_once(
+        client,
+        system=system,
+        user_content=part2_user,
+        hosts=hosts,
+        model=model,
+        max_tokens=max_tokens,
+        cache=cache,
+    )
+    part2_lines = _dedupe_part2_seam(part1_lines, part2.splitlines())
+    return "\n".join(part1_lines + part2_lines)
+
+
 def generate_script(
     client: LlmClient,
     digest: SessionDigest,
@@ -178,8 +319,14 @@ def generate_script(
     brief_block: str = "",
     cache: ScriptPassCache | None = None,
 ) -> Script:
-    """Pass A (free-text debate transcript) → Pass B (structured dressing, no
+    """Pass A (free-text recap transcript) → Pass B (structured dressing, no
     polishing) — the only script-generation path (0024 deleted the one-shot arm).
+
+    Full sessions (``>= PASS_A_SPLIT_MIN_WORDS`` cleaned transcript words) split Pass A
+    into two continuation calls sharing an identical input prefix (Part 1 through the
+    session midpoint, Part 2 from the midpoint to the end) so style attention resets
+    halfway through and each output stays well inside the model's sweet spot. Every Pass A
+    output is sanitized to drop unlabelled non-dialogue lines before Pass B.
 
     A long Pass A transcript is dressed in word-bounded SEGMENTS (`PASS_B_CHUNK_WORDS`):
     GLM's structured tool output stalls typesetting a full long-episode transcript at once,
@@ -194,18 +341,19 @@ def generate_script(
     in production: Gemini 4 Neon writes the conversation, and GLM, which reliably makes the forced
     tool call, typesets it."""
     cache = cache or ScriptPassCache(None)
-    user_content = build_script_user_content(
-        digest, cleaned_turns, roster_block, grounding, continuity_block, brief_block
+    transcript = _run_pass_a(
+        client,
+        digest,
+        cleaned_turns,
+        grounding,
+        hosts,
+        roster_block=roster_block,
+        model=model,
+        max_tokens=max_tokens,
+        continuity_block=continuity_block,
+        brief_block=brief_block,
+        cache=cache,
     )
-    system = build_improv_system_prompt(hosts)
-    key = pass_key(
-        "a", model=model, max_tokens=max_tokens, system=system, user_content=user_content
-    )
-    # Pass A — raw, imperfect plaintext debate transcript.
-    transcript = cache.get_text(key)
-    if transcript is None:
-        transcript = client.call_text(_text_req(system, user_content, model, max_tokens))
-        cache.put_text(key, transcript)
     return dress_transcript(
         client,
         transcript,

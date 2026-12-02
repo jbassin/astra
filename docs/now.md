@@ -4,15 +4,16 @@ Updated 2026-11-30.
 
 ## In flight
 
-- **mouthpiece's Pass A runs on Gemini 4 Neon (2026-12-01, #255, deployed; Josh kept it).**
-  `mouthpiece.script-model` is `openrouter/google/gemini-4-neon` ($3/$15 per 1M, priced in
-  `astra_llm`); Pass B, clean and enrich stay on GLM 5.3. A test on 2026-12-1 (Neon Pass A, GLM
-  Pass B, the stored brief; no audio) is in `mouthpiece/experiments/2026-12-1/20261201T210645Z-neon`.
-  Josh preferred it to Kimi's live script. Neon wrote 10,076 words in 399 turns against Kimi's
-  8,646 in 575, with 57 turns over the prompt's 40-word ceiling (Kimi none), 138 all-caps words
-  and 282 exclamation marks (Kimi 0 and 6). The script cost $0.74 with Pass B (Kimi about
-  $0.37), and its 16% more characters raise each ElevenLabs render by about as much. The next
-  session's recap is Neon's first live one. Roll back by setting the key to Kimi again.
+- **mouthpiece writes recaps on Gemini 4 Neon with a prompt tuned for it (2026-12-01).**
+  `mouthpiece.script-model` is `openrouter/google/gemini-4-neon` (#255); Pass B, clean and
+  enrich stay on GLM 5.3. Josh and Claude tuned the prompt over seven test scripts of 2026-12-1
+  (`mouthpiece/experiments/2026-12-1/`, `-neon` through `-neon-v7`): no all-caps emphasis, rare
+  exclamation marks, hosts told apart by sentence shape and job, a ~45-minute target, and Pass A
+  split into two calls with a filter for non-dialogue lines after a one-call test leaked Neon's
+  reasoning into the script (the mouthpiece README has the detail). v7 wrote 7,904 words for
+  $0.65 and replaced the live 2026-12-1 episode as "The Concept of a Bar"; Kimi's episode is
+  backed up in `mouthpiece/experiments/backup-2026-12-1-pre-neon/`. Next Monday's recap is the
+  first written live on the new prompt. Roll back the model by setting the key to Kimi again.
 - **portal builds and syncs PC sheets end to end (2026-11-30, #252 and the 0.6.1 follow-up).**
   ChoiceSet pickers are answered from `rulesSelections` or fail fast with `choice-required` and
   the choices listed; `delete-document` deletes any document (ADR 0045); `create-actor` makes

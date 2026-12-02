@@ -89,13 +89,13 @@ def _cleaned_turns() -> list[tuple[int, str, str]]:
 # ── prompts (load-bearing lines + interpolation; three hosts, two friends + newcomer) ──
 def test_improv_prompt_is_the_two_friends_recap_prompt() -> None:
     p = build_improv_system_prompt(HOSTS)
-    assert "recorded podcast RECAP between three co-hosts" in p
+    flat = " ".join(p.split())
+    assert "recorded podcast recap between three co-hosts" in flat
     # Two friends building on each other + trading theories — NOT the retired debate
     # rhythm (propose / object / repeat), which over-tuned Maeve into a contrarian.
-    assert "They BUILD on each other" in p
-    assert "They TRADE THEORIES" in p
-    assert "They LIVE IN THE WORLD" in p
-    assert "Disagreement is SEASONING, not structure" in p
+    assert "Build on each other" in flat
+    assert "Trade theories" in flat
+    assert "Disagreement is seasoning, not structure" in flat
     assert "DEBATE" not in p
     assert "Pushback is the rhythm" not in p
     # Host names interpolate into the speaker-label example, all three seats.
@@ -111,14 +111,38 @@ def test_improv_prompt_newcomer_asks_and_is_never_wrong() -> None:
     flat = " ".join(p.split())
     # The newcomer seat: asks (not guesses), owns the game read, is never corrected —
     # Bram stays the only host who misremembers (the stakeholder's one exclusion).
-    assert "Nell ASKS, she never guesses" in flat
-    assert "NEVER wrong about a fact" in flat
-    assert "she is never corrected" in flat
+    assert "Nell asks; she never guesses" in flat
+    assert "never wrong about a fact and is never corrected" in flat
     assert "Bram stays the only host who misremembers" in flat
-    assert "Her texture is eagerness" in flat
-    assert "Three people don't talk in a circle" in flat
-    assert "Keep the three voices DISTINCT" in flat
-    assert "Nell is the one who'd ask" in flat
+    assert "Don't talk in a circle" in flat
+    assert "Keep the three voices distinct" in flat
+    assert "Maeve knows them; Nell asks" in flat
+
+
+def test_improv_prompt_gives_each_host_a_fingerprint_and_bans_caps() -> None:
+    import re
+
+    p = build_improv_system_prompt(HOSTS)
+    flat = " ".join(p.split())
+    # 2026-12-01: Gemini 4 Neon mirrored all-caps prompt shouting and overused named tics.
+    assert "Keep the three voices distinct by syntax and job, not by catchphrases" in flat
+    assert "These are tendencies, not a checklist" in flat
+    assert 'do not open turn after turn with "Wait," or "Hold on,"' in flat
+    assert "No shouting on the page" in flat
+    assert "WAIT—" not in p
+    # The prompt itself stays calm: only real acronyms (HP, GM, NPC, DC) appear in all-caps.
+    caps_words = set(re.findall(r"\b[A-Z]{2,}\b", p))
+    assert caps_words <= {"HP", "GM", "NPC", "DC"}
+
+
+def test_dressing_prompt_normalizes_caps_and_caps_tag_habits() -> None:
+    from astra_mouthpiece.prompts import build_dressing_system_prompt
+
+    flat = " ".join(build_dressing_system_prompt(HOSTS).split())
+    assert "single-word CAPS" not in flat
+    assert "Write any word in capitals for emphasis in normal case" in flat
+    assert 'Normalize "?!" or "!?" to "?"' in flat
+    assert "at most once or twice per speaker in this segment" in flat
 
 
 def test_improv_prompt_requires_three_hosts() -> None:
@@ -132,7 +156,7 @@ def test_improv_prompt_frames_the_transcript_not_a_digest() -> None:
     p = build_improv_system_prompt(HOSTS)
     flat = " ".join(p.split())
     assert "digest" not in flat.lower()
-    assert "the session TRANSCRIPT itself" in flat
+    assert "session transcript below" in flat
     assert "no beat list" in flat.lower()
     assert "not in the transcript below" in flat
 
@@ -140,47 +164,47 @@ def test_improv_prompt_frames_the_transcript_not_a_digest() -> None:
 def test_improv_prompt_has_narrative_mechanics_instruction() -> None:
     p = build_improv_system_prompt(HOSTS)
     flat = " ".join(p.split())
-    assert "NARRATIVE MECHANICS" in flat
+    assert "Narrative mechanics" in flat
     assert "never recite" in flat.lower()
     assert "die result" in flat.lower() and "DC" in flat and "HP arithmetic" in flat
+    # Must not contradict "They weren't at the table" with "people who were AT the table".
+    assert "who were AT the table" not in flat
 
 
 def test_improv_prompt_steers_away_from_direct_quotes() -> None:
     p = build_improv_system_prompt(HOSTS)
     flat = " ".join(p.split())
-    assert "QUOTING" in flat
-    assert "they RETELL, they never recite" in flat
-    assert "two or three in the whole episode" in flat
+    assert "Quoting:" in flat
+    assert "hosts retell, they never recite" in flat
+    assert "two or three brief phrases in the whole episode" in flat
     assert 'no "quote ... end quote"' in flat
 
 
 def test_improv_prompt_asks_for_speech_not_prose() -> None:
-    # The 2026-10-27 listening test: a messy spoken rewrite beat the polished script.
+    # The 2026-10-27 listening test + 2026-12-01 Neon refinement: short spoken turns,
+    # an unrelated spoken exemplar, anti-narration / anti-essay rules, ~45 min target.
     p = build_improv_system_prompt(HOSTS)
     flat = " ".join(p.split())
     assert "Ordinary spoken punctuation only" not in flat
-    assert "SPOKEN, NOT WRITTEN" in flat
-    for texture in ("FILLERS", "FALSE STARTS", "SHORT TURNS", "BACKCHANNELS", "REAL INTERRUPTIONS"):
-        assert texture in flat
-    # The first regenerated script still ran 600-char monologues and few reactions.
-    assert "No turn runs past about 70 words" in flat
-    assert "at least every two or three turns of any explanation" in flat
-    # v2 still lifted a lore sentence from the producer brief nearly verbatim.
-    assert "NEVER COPY THE NOTES" in flat and "at least 30 turns of three words" in flat
-    # Try 4 left Maeve with under a quarter of the words and opened turns with "And the".
+    assert "Spoken, not written:" in flat
+    assert "Short turns and backchannels" in flat
+    assert "Natural disfluency" in flat
+    assert "React, don't narrate" in flat
+    assert "Plain spoken register, not podcast-essay prose" in flat
+    assert "no turn runs past ~65 words" in flat
+    assert "never copy sentences or long phrases from the producer's notes" in flat
     assert "Maeve carries at least a quarter of the words" in flat
-    assert "VARY HOW TURNS START" in flat
-    # Kimi's first script had Bram say "we" for the party 29 times.
-    assert "THEY WEREN'T AT THE TABLE" in flat
-    # Kimi made two characters out of two spellings of Osyluth.
-    assert "ONE NAME, ONE CHARACTER" in flat
-    assert "one filler or self-repair every two or three turns" in flat
-    assert "Never stacked" in flat
+    assert "They weren't at the table" in flat
+    assert "One name, one character" in flat
     # Backchannel turns must stay speakable (ElevenLabs 400s on tag-only turns).
-    assert "has at least one real spoken word" in flat
-    assert "Keep it natural, not cartoonish" in flat
-    assert "Bram rambles" in flat and "Maeve is the crispest" in flat
-    assert "Nell is quick and eager" in flat
+    assert "at least one real spoken word" in flat
+    assert "Bram tells in loose, additive sentences" in flat
+    assert "Maeve speaks in crisp, plain one-to-two-sentence turns" in flat
+    assert "Nell leans forward with plain, direct questions" in flat
+    # Unrelated spoken exemplar + ~45-minute runtime target + anti-CoT-leak rule.
+    assert "Example of the spoken rhythm" in flat
+    assert "~45 minutes across the two parts" in flat
+    assert "never pause to count words or emit meta-commentary" in flat.lower()
 
 
 def test_dressing_prompt_tags_sparingly_and_keeps_the_mess() -> None:
@@ -462,7 +486,7 @@ def test_brief_replaces_continuity_and_wiki_in_the_continuity_slot() -> None:
     assert content.index("Synopsis:") < content.index("PRODUCER NOTES:")
     assert content.index("PRODUCER NOTES:") < content.index("THE TABLE:")
     assert content.index("THE TABLE:") < content.index("Bram: hello")
-    assert content.rstrip().endswith("Maeve: hi")
+    assert content.index("Maeve: hi") < content.index("Before you start, keep these habits steady")
 
 
 def test_generate_script_threads_the_brief_into_pass_a() -> None:

@@ -57,10 +57,10 @@ Pointer: [`apps/mouthpiece/py/README.md`](../apps/mouthpiece/py/README.md).
 - [ ] Listen to the two spoken-style re-renders of 2026-10-28: 2026-10-12 ("No Visitors", 41 min)
       and 2026-10-19 (re-rendered again 2026-10-29 as "No, Actually, Six", 55 MB). The pre-render
       versions are in `mouthpiece/experiments/backup-2026-{10-12,10-19}-pre-spoken/`.
-- [ ] Decide whether to trim the 5,500-6,500-word target: Kimi landed at or over the top
-      (6,549 words in one test, 8,646 on 2026-12-1), and Gemini 4 Neon, the script model since
-      2026-12-01, wrote 10,076 words for 2026-12-1, with longer turns and many all-caps words.
-      Listen to its first live render before tuning the prompt for it. The roundtables overshoot
+- [ ] Listen to the Neon re-render of 2026-12-1 ("The Concept of a Bar", 7,904 words, the
+      2026-12-01 prompt) and say whether the ~45-minute length and the three voices are right.
+      Josh raised the recap target to about 45 minutes (two Pass A parts of 2,000-2,500 words,
+      landing near 8,000) on 2026-12-01. Bram still takes about 44% of the words. The roundtables overshoot
       their 8,500-word ceiling too: 9,578 words (56.8 min) on 2026-10-31 and 11,013 words
       (65.5 min) on 2026-11-03, from an 18-mystery dossier. A lower mystery cap in
       `roundtable/brief.md` is the cheap lever.

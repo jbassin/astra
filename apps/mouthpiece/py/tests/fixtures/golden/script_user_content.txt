@@ -11,8 +11,8 @@ THE TABLE:
 - Bram plays Argyle
 
 Transcript of this session, in order — walk through it roughly in this order
-so the recap is easy to follow, but talk ABOUT each moment as you reach it; don't
-just read it back:
+so the recap is easy to follow, but react to each moment as you reach it rather than
+narrating it back beat by beat:
 
 Bram: hello
 Maeve: hi
@@ -26,3 +26,19 @@ lore about the page
 
 ### Other
 more lore
+
+---
+
+Before you start, keep these habits steady all the way to the last line:
+- Keep turns short and broken up with brief reactions and 1-to-3-word backchannels all the
+  way through, keeping the three voices distinct (loose 2-to-3-sentence storytelling from
+  the storyteller, crisp 1-to-2-sentence pieces from the lore regular, direct varied
+  questions from the newcomer without defaulting to "Wait,").
+- React to moments instead of narrating them ("And then...", "Meanwhile..."), and keep it
+  plain spoken talk with occasional natural fillers rather than podcast-essay phrasing.
+- Use periods, dashes, and trail-offs for emphasis — keep exclamation marks rare from
+  start to finish, never use "?!" or all-caps emphasis.
+- Write only speaker-labeled dialogue lines — never pause to count words or emit
+  meta-commentary.
+- Let the ending trail off naturally on an open question or quiet aside; no wrap-up
+  summary or punchline chain.
