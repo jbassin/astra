@@ -6,7 +6,6 @@ Hermetic: the LLM client is a stub implementing the `LlmClient` protocol.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pytest
 from astra_llm import TextRequest, ToolCallRequest
@@ -75,7 +74,7 @@ def test_generate_script_splits_pass_a_for_full_sessions_with_shared_prefix(
             # Echo the last line of Part 1 to verify seam deduplication.
             return "Maeve: midpoint line\nNell: second half line"
 
-        def call_tool(self, req: ToolCallRequest) -> dict[str, Any]:
+        def call_tool(self, req: ToolCallRequest) -> dict[str, object]:
             self.tool_inputs.append(req.user_content)
             return {"title": "Split Ep", "turns": [{"speaker": "A", "text": "ok"}]}
 
