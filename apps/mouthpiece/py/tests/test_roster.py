@@ -44,6 +44,16 @@ def test_roster_block_unmatched_show_is_empty() -> None:
 
 def test_roster_block_lines_in_campaign_role_order() -> None:
     block = build_roster_block("through-a-song-darkly")
-    order = ["Gamemaster", "Argyle", "Arctos", "Benny", "Johnny", "Anzu"]
+    order = [
+        "Gamemaster",
+        "Argyle",
+        "Arctos",
+        "Cassian",
+        "Benny",
+        "Johnny",
+        "Egan",
+        "Anzu",
+        "Marcellus",
+    ]
     positions = [block.index(f"- {name}") for name in order]
     assert positions == sorted(positions)
