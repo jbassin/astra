@@ -38,7 +38,7 @@ def test_song_darkly_and_double_pc() -> None:
     song = next(c for c in being.campaigns if c.slug == "through-a-song-darkly")
     assert song.edition == "pathfinder_2e"
     jorge_pcs = [r.character for r in song.roles if r.player == "jorge"]
-    assert jorge_pcs == ["Argyle", "Arctos"]  # Jorge plays two PCs in this arc
+    assert jorge_pcs == ["Argyle", "Arctos", "Cassian"]  # Jorge plays multiple PCs in this arc
     assert song.world == "faerrin"
     argyle = next(r for r in song.roles if r.character == "Argyle")
     assert argyle.character_class == "champion"

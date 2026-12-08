@@ -279,6 +279,9 @@ entity "Calarians" {
     alias "Galarians"
     source "defs"
 }
+entity "Cassian" kind="person" being="jorge" {
+    source "being"
+}
 entity "Cedric" kind="person" being="jorge" {
     source "being"
 }
@@ -364,8 +367,9 @@ entity "Dura" {
     alias "Dur"
     source "defs"
 }
-entity "Egan" {
+entity "Egan" kind="person" being="noah" {
     source "defs"
+    source "being"
 }
 entity "Elara Vance" {
     alias "Lara Vance"
@@ -860,6 +864,9 @@ entity "Manus" {
 entity "Manus Sudrenus" {
     alias "Manas Adrenas"
     source "defs"
+}
+entity "Marcellus" kind="person" being="tanner" {
+    source "being"
 }
 entity "Masque District" {
     alias "Mask District"

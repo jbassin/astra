@@ -38,6 +38,15 @@
           "player": "jorge"
         },
         {
+          "character": "Cassian",
+          "character_class": "champion",
+          "descriptions": [
+            "One of the two grown sons of the Sever of the First Bastion, brother to Marcellus.",
+            "Tall, robed, and masked like the rest of his people; a champion who fights behind a shield."
+          ],
+          "player": "jorge"
+        },
+        {
           "character": "Benny",
           "character_class": "fighter",
           "descriptions": [
@@ -56,11 +65,29 @@
           "player": "noah"
         },
         {
+          "character": "Egan",
+          "character_class": "gunslinger",
+          "descriptions": [
+            "Egan Arithmites, a half-minotaur wanderer and former ship captain out of Lorandris who follows the Compelled.",
+            "Wears a black overcoat and raiment and carries a long rifle and a gun-sword; freed from the Herald's song by the Party and now carries the Voidsong."
+          ],
+          "player": "noah"
+        },
+        {
           "character": "Anzu",
           "character_class": "psychic",
           "descriptions": [
             "A tengu, a bird person. Black feathered with blue feathertips",
             "The scion of the Qureshi family, an aristocratic, well-known patron and member family of Belvedere. He's run away from home."
+          ],
+          "player": "tanner"
+        },
+        {
+          "character": "Marcellus",
+          "character_class": "necromancer",
+          "descriptions": [
+            "One of the two grown sons of the Sever of the First Bastion, brother to Cassian.",
+            "Tall, robed, and masked like his brother; a necromancer who calls up the slain to fight at his side."
           ],
           "player": "tanner"
         }

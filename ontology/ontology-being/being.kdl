@@ -91,6 +91,10 @@ campaign "through-a-song-darkly" {
         desc "A polar bear, awakened by the grace of the Iridescent Host"
         desc "Once a pet for a young Minister Vane, who would grow up to become a Calarian council member"
     }
+    role player="jorge" character="Cassian" class="champion" {
+        desc "One of the two grown sons of the Sever of the First Bastion, brother to Marcellus."
+        desc "Tall, robed, and masked like the rest of his people; a champion who fights behind a shield."
+    }
     role player="mike" character="Benny" class="fighter" {
         desc "A nine-year-old android with the visage (and personality) of a child but the martial prowess of an adult"
         desc "The son of Atum, a high-ranking heart from Belvedere. His full name is Bennix."
@@ -99,9 +103,17 @@ campaign "through-a-song-darkly" {
         desc "A half-elven man from Raelion. Originally a bartender, but now a mid/high level member of the Ghosts of Raelion"
         desc "He was blessed by the Watcher to come back from death, to serve as some his eyes across the continent"
     }
+    role player="noah" character="Egan" class="gunslinger" {
+        desc "Egan Arithmites, a half-minotaur wanderer and former ship captain out of Lorandris who follows the Compelled."
+        desc "Wears a black overcoat and raiment and carries a long rifle and a gun-sword; freed from the Herald's song by the Party and now carries the Voidsong."
+    }
     role player="tanner" character="Anzu" class="psychic" {
         desc "A tengu, a bird person. Black feathered with blue feathertips"
         desc "The scion of the Qureshi family, an aristocratic, well-known patron and member family of Belvedere. He's run away from home."
+    }
+    role player="tanner" character="Marcellus" class="necromancer" {
+        desc "One of the two grown sons of the Sever of the First Bastion, brother to Cassian."
+        desc "Tall, robed, and masked like his brother; a necromancer who calls up the slain to fight at his side."
     }
 }
 
