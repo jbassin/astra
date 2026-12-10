@@ -47,9 +47,9 @@ _SPEAKER_DESC = (
 _TEXT_DESC = (
     "What this host says, as it should be spoken aloud. Punctuate for prosody: "
     "an ellipsis for a trailing-off or hesitation, an em-dash for an abrupt cut, "
-    "ALL-CAPS on a word for emphasis. You may embed inline ElevenLabs v3 audio "
-    "tags in square brackets to direct delivery — these are a non-exhaustive "
-    "guide, infer similar ones: non-verbal ([laughs], [chuckles], [sighs], "
+    "and normal case rather than all-caps emphasis (only real acronyms stay capitalized). "
+    "You may embed inline delivery audio tags in square brackets — these are a "
+    "non-exhaustive guide, infer similar ones: non-verbal ([laughs], [chuckles], [sighs], "
     "[exhales], [inhales deeply], [clears throat], [short pause]) and, less often, "
     "direction ([excited], [curious], [thoughtful], [dry], [exasperated]); reach "
     "for an overlap tag ([interrupts], [overlapping]) only on the rare line where "

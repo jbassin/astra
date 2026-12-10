@@ -361,6 +361,7 @@ def run_producer(
                     "callbacks": len(brief.callbacks),
                     "open_threads": len(brief.open_threads),
                     "newcomer_questions": len(brief.newcomer_questions),
+                    "debate_sparks": len(brief.debate_sparks),
                 }
                 if brief is not None
                 else None

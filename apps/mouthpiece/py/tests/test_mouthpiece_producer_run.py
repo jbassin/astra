@@ -114,6 +114,18 @@ def test_render_brief_guards_the_newcomer_seat() -> None:
     assert "The newcomer has NOT" in render_brief(ProducerBrief.model_validate(brief_dict()))
 
 
+def test_render_brief_includes_debate_sparks_when_present() -> None:
+    without = render_brief(ProducerBrief.model_validate(brief_dict()))
+    assert "two ways to read them" not in without
+    with_sparks = render_brief(
+        ProducerBrief.model_validate(
+            brief_dict(debate_sparks=["Was letting Galzu flee mercy or a tactical mistake?"])
+        )
+    )
+    assert "two ways to read them" in with_sparks
+    assert "Was letting Galzu flee mercy or a tactical mistake?" in with_sparks
+
+
 def test_render_transcript_carries_line_ids() -> None:
     assert render_transcript(TURNS) == "10\tGamemaster: Galzu flees.\n11\tAda: After her!"
 

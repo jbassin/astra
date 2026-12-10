@@ -130,6 +130,11 @@ class LintMetrics(BaseModel):
     #: Diagnostics (not scored): how evenly the floor is shared.
     floor_gini_turns: float
     floor_gini_words: float
+    #: Diagnostic (not scored): fraction of consecutive 3-turn windows featuring all 3
+    #: speakers (high = rigid A-B-C carousel; lower = natural two-host stretches).
+    three_way_rotation_ratio: float = 0.0
+    #: Diagnostic (not scored): fraction of turns with <= 3 spoken words (backchannels).
+    short_turn_ratio: float = 0.0
 
 
 _STOPWORDS: frozenset[str] = frozenset(
@@ -257,6 +262,17 @@ def compute_metrics(script: Script) -> LintMetrics:
     )
     disfluent = sum(1 for t in turns if is_disfluent_turn(t.text))
     clean_lines = sum(1 for t in turns if is_clean_line(t.text))
+    short_turns = sum(1 for wc in word_counts if wc <= 3)
+    triples = max(0, len(turns) - 2)
+    three_way = (
+        sum(
+            1
+            for i in range(triples)
+            if len({turns[i].speaker, turns[i + 1].speaker, turns[i + 2].speaker}) == 3
+        )
+        if triples
+        else 0
+    )
 
     n = len(turns) or 1
     return LintMetrics(
@@ -271,6 +287,8 @@ def compute_metrics(script: Script) -> LintMetrics:
         floor_gini_words=_gini(
             [float(sum(len(words(t.text)) for t in ts)) for ts in per_speaker_turns]
         ),
+        three_way_rotation_ratio=(three_way / triples) if triples else 0.0,
+        short_turn_ratio=short_turns / n,
     )
 
 
@@ -387,3 +405,41 @@ def format_report(report: LintReport) -> str:
     )
     lines.append("  (R7-R9 are human-judgment criteria; add them for the full /18 gate of >=13)")
     return "\n".join(lines)
+
+
+def record_script_telemetry(
+    span: object, log: object, key: str, script: Script
+) -> dict[str, int | float | str]:
+    """Compute lint metrics, stamp span attributes, log summary, and return asset metadata."""
+    lint = score_script(script)
+    lm = lint.metrics
+    rot3 = round(lm.three_way_rotation_ratio, 3)
+    short = round(lm.short_turn_ratio, 3)
+    set_attr = getattr(span, "set_attribute", None)
+    if callable(set_attr):
+        set_attr("mouthpiece.lint.subtotal", lint.mechanical_subtotal)
+        set_attr("mouthpiece.lint.clean_line_ratio", round(lm.clean_line_ratio, 3))
+        set_attr("mouthpiece.lint.disfluency_ratio", round(lm.disfluency_ratio, 3))
+        set_attr("mouthpiece.lint.three_way_rotation_ratio", rot3)
+        set_attr("mouthpiece.lint.short_turn_ratio", short)
+        set_attr("mouthpiece.lint.zeros", ",".join(lint.zeros))
+        set_attr("mouthpiece.turns", len(script.turns))
+    info = getattr(log, "info", None)
+    if callable(info):
+        info(
+            "mouthpiece scripted %s → %d turns (%s) [lint=%d/10 clean=%.2f rot3=%.2f short=%.2f]",
+            key,
+            len(script.turns),
+            script.title,
+            lint.mechanical_subtotal,
+            lm.clean_line_ratio,
+            lm.three_way_rotation_ratio,
+            lm.short_turn_ratio,
+        )
+    return {
+        "turns": len(script.turns),
+        "title": script.title,
+        "lint_subtotal": lint.mechanical_subtotal,
+        "three_way_rotation_ratio": rot3,
+        "short_turn_ratio": short,
+    }
