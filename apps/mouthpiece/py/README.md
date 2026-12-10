@@ -226,8 +226,11 @@ package's private `assets._voices` and `resources.default_tts`, so keep their si
 - **Scattered ASR noise survives the window filter.** `drop_hallucinations` removes the
   "you"/"thank you" family line by line, and fewer than `KEPT_LINES_FLOOR` (150) kept lines
   fails loudly.
-- **Clip `duration_ms` is a placeholder** (about 60,000) for dialogue clips. ffprobe the files
-  for real lengths; the frontend reads the audio's own metadata.
+- **Clip `duration_ms` in `manifest.json` is an estimate** (about 60,000) for dialogue clips,
+  so `assemble_episode` probes each clip's real duration via `ffprobe`, writes `timings.json`
+  beside `manifest.json`, and embeds ID3 chapters from `brief.json` into the MP3.
+  `episodes_index.py` reads `timings.json` (or probes clips on older episodes) to emit
+  per-turn `startMs`, `chapters`, `wikiLinks`, and `audioBytes` into the catalog snapshot.
 - **Episode dirs come in three shapes:** legacy `000.<slug>.<date>/`, recap dirs and live
   `<date>/`. Enumerate them through `episodes_index.parse_id`; `astra_sessions.date_sort_key`
   zeroes a non-digit day.

@@ -210,6 +210,8 @@ class TtsClip(BaseModel):
     #: 2026-10-26 hold absolute paths; `resolve` reads both.
     path: str
     duration_ms: int
+    #: 0-based indices into ``script.turns`` voiced by this clip (None on older manifests).
+    turn_indices: list[int] | None = None
 
     def resolve(self, session_dir: Path | str) -> Path:
         """The clip's file: ``path`` under ``session_dir``, or ``path`` itself when absolute."""
