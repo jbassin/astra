@@ -22,7 +22,7 @@ from pathlib import Path
 import dagster as dg
 from astra_akasha_backend.corpus import load_corpus
 from astra_config import Config
-from astra_lexicon import load_pronunciations
+from astra_lexicon import load_corrections, load_pronunciations
 from astra_linguist.assets import session_episode_summary, session_transcripts
 from astra_linguist.chronicle import recent_prior_entries, season_for, show_for_date
 from astra_observe import get_logger, get_meter, get_tracer
@@ -55,13 +55,16 @@ from .episodes_index import (
 )
 from .grounding import pages_from_corpus
 from .hosts import load_hosts
-from .inputs import cleaned_turns_for
+from .inputs import cleaned_turns_for, read_brief
+from .lint import record_script_telemetry
 from .models import AudioManifest, HostConfig, Script, SessionDigest, VoiceConfig
-from .producer.stage import produce_brief, script_brief_block
+from .producer.stage import produce_brief, script_brief_context
 from .resources import TtsResource, default_tts
 from .roster import build_roster_block
+from .script import apply_spelling_corrections
 from .script_cache import SCRIPT_CACHE_DIR, ScriptPassCache
 from .session import build_episode_script
+from .tts.pronunciation import unmatched_lore_terms
 from .tts.provider import TtsClientError
 from .tts.synth import synthesize_script
 
@@ -118,6 +121,28 @@ def _voices(hosts: HostConfig) -> VoiceConfig:
         b=hosts.b.voice_id,
         c=hosts.c.voice_id if hosts.c else None,
     )
+
+
+def _log_unipa_lore(span: object, key: str, root: Path, pronunciations: dict[str, str]) -> None:
+    """Log brief lore terms lacking an `ipa=` entry in `defs.kdl` (best-effort diagnostic)."""
+    try:
+        brief = read_brief(key, root=root)
+    except (OSError, ValueError) as exc:
+        _log.debug("mouthpiece %s: skipping un-IPA lore check (%s)", key, exc)
+        return
+    if brief is None or not brief.lore:
+        return
+    missing = unmatched_lore_terms((n.name for n in brief.lore), pronunciations)
+    set_attr = getattr(span, "set_attribute", None)
+    if callable(set_attr):
+        set_attr("mouthpiece.unipa_lore_count", len(missing))
+    if missing:
+        _log.info(
+            "mouthpiece %s: %d brief lore term(s) have no IPA in defs.kdl: %s",
+            key,
+            len(missing),
+            ", ".join(missing),
+        )
 
 
 def _read_digest(root: Path, key: str) -> SessionDigest:
@@ -275,12 +300,15 @@ def session_script(
         # Deterministic character roster — same best-effort posture as
         # continuity: an unmatched/excluded show yields no roster block, not an error.
         roster_block = build_roster_block(show.slug) if show else ""
-        # The producer brief: when present it replaces the wiki excerpts +
-        # continuity in Pass A; absent/unreadable → today's prompt, unchanged.
-        brief_block, brief_outcome = script_brief_block(key, hosts, root=root)
+        # Producer brief replaces wiki+continuity, snaps midpoint split, and aids titling.
+        brief_block, brief_outcome, midpoint_line_ids, brief_title_ctx = script_brief_context(
+            key, hosts, root=root
+        )
+        title_context = "\n".join(
+            p for p in (f"Synopsis: {digest.synopsis}", brief_title_ctx) if p.strip()
+        )
         span.set_attribute("mouthpiece.script.brief", "used" if brief_block else "fallback")
         _brief_counter.add(1, {"outcome": brief_outcome})
-        # Passes saved by an earlier, failed attempt are reused (script_cache.py).
         pass_cache = ScriptPassCache(_session_dir(root, key) / SCRIPT_CACHE_DIR)
         with llm_failures_final():
             script = build_episode_script(
@@ -295,7 +323,10 @@ def session_script(
                 dress_model=_llm_model(astra_config.get()),
                 brief_block=brief_block,
                 cache=pass_cache,
+                midpoint_line_ids=midpoint_line_ids or None,
+                title_context=title_context,
             )
+        script = apply_spelling_corrections(script, load_corrections())
         for name, count in pass_cache.counts.items():
             span.set_attribute(f"mouthpiece.script.{name}", count)
         span.set_attribute("mouthpiece.continuity_episodes", len(prior))
@@ -303,9 +334,7 @@ def session_script(
         span.set_attribute("mouthpiece.cleaned_lines", len(cleaned_turns))
         atomic_write_text(_session_dir(root, key) / "script.json", script.model_dump_json(indent=2))
         pass_cache.clear()
-        span.set_attribute("mouthpiece.turns", len(script.turns))
-        _log.info("mouthpiece scripted %s → %d turns (%s)", key, len(script.turns), script.title)
-        return dg.MaterializeResult(metadata={"turns": len(script.turns), "title": script.title})
+        return dg.MaterializeResult(metadata=record_script_telemetry(span, _log, key, script))
 
 
 @dg.asset(
@@ -329,6 +358,7 @@ def session_audio_clips(
         hosts = load_hosts()
         pronunciations = load_pronunciations()
         span.set_attribute("mouthpiece.pronunciations", len(pronunciations))
+        _log_unipa_lore(span, key, root, pronunciations)
         provider = tts.build()
         span.set_attribute("mouthpiece.tts_provider", tts.provider)
         try:

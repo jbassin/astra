@@ -40,6 +40,7 @@ class ProducerBrief(BaseModel):
     callbacks: list[Callback] = Field(default_factory=list)
     open_threads: list[str] = Field(default_factory=list)
     newcomer_questions: list[str] = Field(default_factory=list)
+    debate_sparks: list[str] = Field(default_factory=list)
 
 
 class CitationReport(BaseModel):
@@ -115,9 +116,10 @@ def newcomer_rule(newcomer: str) -> str:
     """The seat guard (0034 experiment finding): with the notes in view, the newcomer stopped
     asking and recited lore. She has not read them."""
     return (
-        f"Only the two regular hosts have read these notes. {newcomer} has NOT: she knows only "
-        "the last couple of episodes, so she still asks about anything older or unexplained, "
-        "and the others answer her from these notes. Never have her recite lore from them."
+        f"Only the two regular hosts have read these notes. {newcomer} has NOT: she knows the "
+        "recent episodes she has been on this season, so she still asks about older campaign "
+        "history or anything unexplained, and the others answer her from these notes. Never "
+        "have her recite lore from them."
     )
 
 
@@ -147,6 +149,11 @@ def render_brief(brief: ProducerBrief, *, newcomer: str = "The newcomer") -> str
     if brief.open_threads:
         parts.append(
             "\nOpen threads to speculate about:\n" + "\n".join(f"- {t}" for t in brief.open_threads)
+        )
+    if brief.debate_sparks:
+        parts.append(
+            "\nMoments with two ways to read them (natural spots for a brief disagreement):\n"
+            + "\n".join(f"- {s}" for s in brief.debate_sparks)
         )
     if brief.newcomer_questions:
         parts.append(

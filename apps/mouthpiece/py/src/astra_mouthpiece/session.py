@@ -7,6 +7,7 @@ supplies the real client, akasha corpus, hosts, and paths.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from astra_llm import LlmClient
@@ -38,6 +39,8 @@ def build_episode_script(
     continuity_block: str = "",
     brief_block: str = "",
     cache: ScriptPassCache | None = None,
+    midpoint_line_ids: Sequence[int] | None = None,
+    title_context: str = "",
 ) -> Script:
     """Ground the digest against the akasha pages, then run the two-pass script
     over the cleaned transcript, resuming from the passes saved in ``cache``."""
@@ -55,6 +58,8 @@ def build_episode_script(
         continuity_block=continuity_block,
         brief_block=brief_block,
         cache=cache,
+        midpoint_line_ids=midpoint_line_ids,
+        title_context=title_context,
     )
 
 

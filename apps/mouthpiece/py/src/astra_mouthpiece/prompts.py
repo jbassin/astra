@@ -20,33 +20,27 @@ system prompts (net-new, not ported from faerrin).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from .exemplar import render_spoken_exemplar
 from .models import GroundingEntry, HostConfig, SessionDigest
+from .prompt_helpers import (
+    GROUNDING_BUDGET as GROUNDING_BUDGET,
+)
+from .prompt_helpers import (
+    build_dressing_user_content as build_dressing_user_content,
+)
+from .prompt_helpers import (
+    find_midpoint_turn_index as find_midpoint_turn_index,
+)
+from .prompt_helpers import (
+    prepare_user_sections as _prepare_user_sections,
+)
+from .prompt_helpers import (
+    render_cleaned_transcript as _render_cleaned_transcript,
+)
 
 # ── user content (cleaned transcript + roster + grounding) ─────────────────────
-
-
-def _render_cleaned_transcript(
-    turns: list[tuple[int, str, str]], *, include_midpoint: bool = False
-) -> str:
-    if not include_midpoint or len(turns) < 2:
-        return "\n".join(f"{speaker}: {text}" for _, speaker, text in turns)
-    total_words = sum(len(text.split()) for _, _, text in turns)
-    half = total_words / 2
-    lines: list[str] = []
-    seen = 0
-    inserted = False
-    for i, (_, speaker, text) in enumerate(turns):
-        if not inserted and i > 0 and seen >= half:
-            lines.append("\n--- MIDPOINT OF SESSION ---\n")
-            inserted = True
-        lines.append(f"{speaker}: {text}")
-        seen += len(text.split())
-    return "\n".join(lines)
-
-
-#: ~chars of wiki text to include, most-central first.
-GROUNDING_BUDGET = 24_000
 
 _STYLE_REMINDER_BULLETS = """\
 - Keep turns short and broken up with brief reactions and 1-to-3-word backchannels all the
@@ -103,34 +97,6 @@ Last lines of Part 1 (continue from the next line):
 {part1_tail}"""
 
 
-def _prepare_user_sections(
-    grounding: list[GroundingEntry],
-    continuity_block: str,
-    brief_block: str,
-) -> tuple[str, str | None]:
-    if brief_block.strip() != "":
-        return f"{brief_block.strip()}\n\n---\n\n", None
-    wiki_parts: list[str] = []
-    used = 0
-    for g in grounding:
-        if used >= GROUNDING_BUDGET:
-            break
-        excerpt = g.text[: max(0, GROUNDING_BUDGET - used)]
-        if excerpt.strip() == "":
-            continue
-        wiki_parts.append(f"### {g.title}\n{excerpt}")
-        used += len(excerpt)
-    wiki = (
-        "\n\n".join(wiki_parts)
-        if wiki_parts
-        else "(no matching wiki pages for this session's references)"
-    )
-    # Continuity frames "what came before" BEFORE this session's transcript. Empty →
-    # the prompt is byte-identical to the no-context form (forward-only, 0021).
-    continuity = "" if continuity_block.strip() == "" else f"{continuity_block.strip()}\n\n---\n\n"
-    return continuity, wiki
-
-
 def _render_user_body(
     digest: SessionDigest,
     lead: str,
@@ -139,11 +105,14 @@ def _render_user_body(
     wiki: str | None,
     *,
     include_midpoint: bool = False,
+    midpoint_line_ids: Sequence[int] | None = None,
 ) -> str:
     """Shared prefix for single-pass and two-part Pass A calls (identical prefix between
     Part 1 and Part 2 so provider prefix caching hits across both calls)."""
     roster = "" if roster_block.strip() == "" else f"{roster_block.strip()}\n\n"
-    transcript = _render_cleaned_transcript(cleaned_turns, include_midpoint=include_midpoint)
+    transcript = _render_cleaned_transcript(
+        cleaned_turns, include_midpoint=include_midpoint, midpoint_line_ids=midpoint_line_ids
+    )
     wiki_section = (
         ""
         if wiki is None
@@ -193,16 +162,24 @@ def build_split_script_user_contents(
     grounding: list[GroundingEntry],
     continuity_block: str = "",
     brief_block: str = "",
+    midpoint_line_ids: Sequence[int] | None = None,
 ) -> tuple[str, str]:
     """Return ``(shared_prefix, part1_user_content)`` for a two-part Pass A run.
 
     ``shared_prefix`` carries the synopsis, brief/continuity, roster, transcript with a
-    ``--- MIDPOINT OF SESSION ---`` marker, and wiki excerpts. Pass ``shared_prefix`` to
+    ``--- MIDPOINT OF SESSION ---`` marker (snapped to the nearest brief moment boundary
+    when ``midpoint_line_ids`` are supplied), and wiki excerpts. Pass ``shared_prefix`` to
     :func:`build_part2_user_content` once Part 1 finishes so Part 2 shares the exact same
     prefix for prompt caching."""
     lead, wiki = _prepare_user_sections(grounding, continuity_block, brief_block)
     prefix = _render_user_body(
-        digest, lead, roster_block, cleaned_turns, wiki, include_midpoint=True
+        digest,
+        lead,
+        roster_block,
+        cleaned_turns,
+        wiki,
+        include_midpoint=True,
+        midpoint_line_ids=midpoint_line_ids,
     )
     return prefix, prefix + _PART1_FOOTER
 
@@ -216,7 +193,7 @@ def build_part2_user_content(shared_prefix: str, part1_tail: str) -> str:
 # ── two-pass: Pass A (improv) + Pass B (dressing) ────────────────────────────
 
 
-def build_improv_system_prompt(hosts: HostConfig) -> str:
+def build_improv_system_prompt(hosts: HostConfig, *, exemplar_seed: str | None = None) -> str:
     """Pass A — a free-text "raw recap transcript" prompt (keeps out of the
     clean-podcast attractor). Two friends who love this campaign talk through last
     night's session together — trading theories, building on each other, living in the
@@ -224,21 +201,24 @@ def build_improv_system_prompt(hosts: HostConfig) -> str:
     campaign, who asks the listener's question and owns the how-close/how-costly read.
     Disagreement is spice, not the rhythm (the 2026-09 rework off the debate format,
     which had over-tuned {hosts.b} into a contrarian). 2026-12 trimmed and deduplicated
-    the prompt for Gemini 4 Neon, added an unrelated spoken exemplar, removed catchphrase
-    badges and all-caps prompt shouting, targeted a ~45-minute runtime, and added anti-
-    narration / anti-essay rules. Requires a three-host config. STATIC per host config."""
+    the prompt for Gemini 4 Neon, added a rotating pool of mid-conversation spoken
+    exemplars, removed catchphrase badges and all-caps prompt shouting, targeted a ~45-minute
+    runtime, and added anti-narration / anti-essay / anti-carousel rules. Requires a
+    three-host config. STATIC per ``(hosts, exemplar_seed)`` so Part 1 and Part 2 share
+    their system prompt for prefix caching."""
     c = hosts.c
     if c is None:
         raise ValueError("the recap prompt needs three hosts (a, b, c) — see hosts.py")
-    exemplar = render_spoken_exemplar(hosts.a.name, hosts.b.name, c.name)
+    exemplar = render_spoken_exemplar(hosts.a.name, hosts.b.name, c.name, seed=exemplar_seed)
     return f"""You are writing down a recorded podcast recap between three co-hosts —
 {hosts.a.name}, {hosts.b.name}, and {c.name} — talking through last night's Pathfinder 2e
 session on their show. This is a transcript of what was actually said. {hosts.a.name} and
 {hosts.b.name} are two old friends who love this campaign and know the material cold;
 {c.name} is the new friend they've pulled in — she has played a lot of Pathfinder, she has
-heard the last couple of episodes, and this is her first season with this campaign. They
-are doing what friends do the morning after a great session: reliving it together, trading
-theories about what it means, catching the new one up, and getting happily lost in the world.
+been on the show for the recent stretch of episodes, and this is her first season with this
+campaign. They are doing what friends do the morning after a great session: reliving it
+together, trading theories about what it means, catching the new one up on older history,
+and getting happily lost in the world.
 
 The three co-hosts:
 - {hosts.a.name}: {hosts.a.persona}.
@@ -260,9 +240,10 @@ How the conversation works:
   (clearly framed as guesses), stack a guess on a guess, and talk about the characters and
   factions like real people you've been thinking about all week.
 - Disagreement is seasoning, not structure. Now and then someone reads a moment
-  differently and says so plainly — a couple of times a night, not every exchange. Never
-  fall into a propose/object rhythm. When {hosts.b.name} corrects a name or detail, it is
-  a quick, fond hand-off and she adds to {hosts.a.name}'s read rather than replacing it.
+  differently and says so plainly — a couple of times a night, especially when the notes
+  flag a moment with two ways to read it, not every exchange. Never fall into a
+  propose/object rhythm. When {hosts.b.name} corrects a name or detail, it is a quick,
+  fond hand-off and she adds to {hosts.a.name}'s read rather than replacing it.
 - {c.name} asks; she never guesses. When an unfamiliar faction, place, or name comes up,
   she asks plainly — {hosts.a.name} answers with the story, {hosts.b.name} with the lore.
   That is how the listener gets caught up, never through a lecture and never with one
@@ -270,8 +251,9 @@ How the conversation works:
   about a fact and is never corrected; {hosts.a.name} stays the only host who misremembers.
   On the game itself she is the expert, and the other two take her word on how close or
   costly a moment was.
-- Don't talk in a circle. Let two hosts run for a stretch while the third listens, then
-  let the third jump in with the line that turns it. Never a rigid rotation.
+- Don't talk in a circle. Let two hosts riff back and forth for four to eight turns while
+  the third listens, then let the third jump in with the line that turns it. Never fall
+  into a rigid three-way rotation where every speaker takes a turn in order.
 - Share the floor: {hosts.a.name} talks most, and {hosts.b.name} carries at least a
   quarter of the words. She drives whole stretches of the story she loved — still in her
   own short, plain one-to-two-sentence turns with {hosts.a.name} and {c.name} jumping in
@@ -297,10 +279,10 @@ Voice actors read this aloud, so write off-the-cuff speech, not prose. Avoid mak
 turn a complete, grammatical, information-dense paragraph:
 - Short turns and backchannels: most turns are one to three sentences (under ~35 words),
   and no turn runs past ~65 words. Break longer stories across several short turns with
-  reactions, questions, and brief one-to-three-word backchannels ("Mm.", "Yeah.",
-  "Right.", "Oh god.") every few turns — keep those brief reactions going all the way
-  through the episode, not only in the opening minutes. Every turn, however short, must
-  contain at least one real spoken word — never only a sound or pause.
+  reactions, questions, and real one-to-three-word backchannels ("Mm.", "Yeah.", "Right.",
+  "Oh no.", "Wait, really?", "Oh god.") sprinkled naturally throughout — keep those brief
+  reactions going in the second half too, not only in the opening minutes. Every turn,
+  however short, must contain at least one real spoken word — never only a sound or pause.
 - Natural disfluency: real people use casual fillers ("uh", "um", "like", "you know",
   "I mean"), false starts, and mid-air self-repairs when reaching for a word — more in
   {hosts.a.name}'s stories, fewer in {hosts.b.name}'s. Keep them light and invisible:
@@ -355,12 +337,15 @@ real back-and-forth, linger an extra round or two on moments that open up a theo
 skip dead table time (logistics, rules lookups, idle chatter). Follow the pacing note at
 the end of the user message (for a full session, ~45 minutes across the two parts, built
 from short-turn back-and-forth, reactions, and theories — never from long monologue turns
-or padding). Do not announce an agenda, do not open with "welcome to the show", and do not
-wrap up cleanly with a summary or sitcom punchline chain: start mid-conversation and let
-the episode trail off naturally on an open question or quiet aside. Never pause to count
-words or emit meta-commentary — write only speaker-labeled dialogue lines.
+or padding). Do not announce an agenda, do not open with "welcome to the show", and vary
+who kicks off the episode and how it winds down — do not repeat the same opening setup or
+end every show on a formulaic question-and-punchline closer. Start mid-conversation and let
+the episode trail off naturally on a quiet aside, lingering image, or unresolved thought.
+Never pause to count words or emit meta-commentary — write only speaker-labeled dialogue
+lines.
 
-Example of the spoken rhythm (from an unrelated game — match this texture, not the topic):
+Example of the spoken rhythm (a mid-conversation snippet from an unrelated game — match this
+loose texture, two-host stretches, and short backchannels, not the topic or opening):
 {exemplar}
 
 Write the transcript now, and nothing else."""
@@ -421,11 +406,6 @@ What you MAY do (formatting only):
   arc name, no date).
 
 Call the tool exactly once with the full formatted script."""
-
-
-def build_dressing_user_content(transcript: str) -> str:
-    """Wrap Pass A's raw transcript as the user content for the Pass B dressing call."""
-    return f"RAW TRANSCRIPT (format this as-is; do not improve it):\n\n{transcript}"
 
 
 # ── clean: filter ─────────────────────────────────────────────────────────────

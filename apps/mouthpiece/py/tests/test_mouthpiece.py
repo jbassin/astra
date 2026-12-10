@@ -427,7 +427,7 @@ def test_load_hosts_carries_the_three_seat_roster() -> None:
     assert hosts.c is not None and hosts.c.name == "Nell"
     # The voices the stakeholder picked in the 2026-10-27 listening test.
     assert hosts.a.voice_id == "3jR9BuQAOPMWUjWpi0ll"
-    assert hosts.b.voice_id == "BIvP0GN1cAtSRTxNHnWS"
+    assert hosts.b.voice_id == "ufIE5LzEQaxC6o6nZyLw"  # ElevenLabs "Veda"
     assert hosts.c.voice_id == "eXpIbVcVbLo8ZJQDlDnl"  # ElevenLabs "Siren"
     assert "never bluffs" in hosts.c.persona
 

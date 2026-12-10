@@ -2,7 +2,8 @@
 (ported from caster `assemble/`). The arg-builders + gap/concat/transcript logic
 are PURE (unit-testable without ffmpeg on PATH, like scribe `audio.py`); the
 `run_ffmpeg` subprocess seam is injected. "turns" mode = jittered faded per-turn
-silence; "dialogue" mode = pre-paced chunks + a uniform gap. Both apply EBU R128.
+silence; "dialogue" mode = micro-faded chunks + boundary-aware room-tone gaps.
+Both apply two-pass linear EBU R128 loudnorm (with single-pass fallback).
 """
 
 from __future__ import annotations
@@ -17,6 +18,45 @@ from pathlib import Path
 
 from astra_sessions import atomic_write_text
 
+from .audio_polish import (
+    DEFAULT_CHUNK_GAP_MS as DEFAULT_CHUNK_GAP_MS,
+)
+from .audio_polish import (
+    DIALOGUE_FADE_IN_MS as DIALOGUE_FADE_IN_MS,
+)
+from .audio_polish import (
+    DIALOGUE_FADE_OUT_MS as DIALOGUE_FADE_OUT_MS,
+)
+from .audio_polish import (
+    LOUDNORM as LOUDNORM,
+)
+from .audio_polish import (
+    ROOM_TONE_AMPLITUDE as ROOM_TONE_AMPLITUDE,
+)
+from .audio_polish import (
+    TIGHT_CHUNK_GAP_MS as TIGHT_CHUNK_GAP_MS,
+)
+from .audio_polish import (
+    TOPIC_CHUNK_GAP_MS as TOPIC_CHUNK_GAP_MS,
+)
+from .audio_polish import (
+    LoudnormStats as LoudnormStats,
+)
+from .audio_polish import (
+    build_loudnorm_filter as build_loudnorm_filter,
+)
+from .audio_polish import (
+    compute_dialogue_gaps as compute_dialogue_gaps,
+)
+from .audio_polish import (
+    loudnorm_measure_args as loudnorm_measure_args,
+)
+from .audio_polish import (
+    make_room_tone_args as _make_room_tone_args,
+)
+from .audio_polish import (
+    parse_loudnorm_stats as parse_loudnorm_stats,
+)
 from .models import AudioManifest, Script, SpeakerId
 from .timings import (
     build_clip_spans,
@@ -28,12 +68,9 @@ from .timings import (
 #: Sidecar file written alongside `manifest.json` holding exact ffprobe clip durations + gaps.
 TIMINGS_FILENAME = "timings.json"
 
-#: EBU R128 podcast loudness target.
-LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"
 DEFAULT_BED_GAIN = 0.22
 DEFAULT_FADE_IN_MS = 10
 DEFAULT_FADE_OUT_MS = 80
-DEFAULT_CHUNK_GAP_MS = 300
 
 _BASE = ["ffmpeg", "-hide_banner", "-y"]
 
@@ -135,6 +172,20 @@ def make_silence_args(path: str, ms: int, params: AudioParams, fmt: str) -> list
     ]  # fmt: skip
 
 
+def make_room_tone_args(
+    path: str,
+    ms: int,
+    params: AudioParams,
+    fmt: str,
+    *,
+    amplitude: float = ROOM_TONE_AMPLITUDE,
+) -> list[str]:
+    """ffmpeg argv generating an ultra-quiet pink-noise room-tone gap matching `params`."""
+    return _make_room_tone_args(
+        path, ms, params.sample_rate, params.channels, _codec_args(fmt, "48k"), amplitude=amplitude
+    )
+
+
 def fade_args(
     src: str, dst: str, params: AudioParams, fmt: str, fade_in_ms: int, fade_out_ms: int
 ) -> list[str]:
@@ -148,11 +199,12 @@ def fade_args(
     ]  # fmt: skip
 
 
-def bed_filter(bed: BedOptions) -> str:
+def bed_filter(bed: BedOptions, loudnorm_stats: LoudnormStats | None = None) -> str:
     """filter_complex mixing a low ambient bed UNDER the loudnorm'd dialogue."""
     fade_out_start = f"{max(0.0, bed.total_ms / 1000 - 3):.3f}"
+    ln = build_loudnorm_filter(loudnorm_stats)
     return (
-        f"[0:a]{LOUDNORM},aresample=44100,aformat=channel_layouts=stereo[spx];"
+        f"[0:a]{ln},aresample=44100,aformat=channel_layouts=stereo[spx];"
         f"[1:a]aresample=44100,aformat=channel_layouts=stereo,volume={bed.gain},"
         f"afade=t=in:st=0:d=2,afade=t=out:st={fade_out_start}:d=3[bed];"
         f"[spx][bed]amix=inputs=2:duration=first:normalize=0[mix];"
@@ -165,21 +217,23 @@ def concat_loudnorm_args(
     out_path: str,
     bed: BedOptions | None = None,
     metadata_path: str | None = None,
+    loudnorm_stats: LoudnormStats | None = None,
 ) -> list[str]:
     """ffmpeg argv: concat the list + EBU R128 loudnorm → 128 kbps mp3 (bed + chapters optional)."""
+    ln = build_loudnorm_filter(loudnorm_stats)
     if bed is None:
         meta = (
             ["-f", "ffmetadata", "-i", metadata_path, "-map_metadata", "1"] if metadata_path else []
         )
         return [
             *_BASE, "-f", "concat", "-safe", "0", "-i", list_path, *meta,
-            "-af", LOUDNORM, "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", out_path,
+            "-af", ln, "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", out_path,
         ]  # fmt: skip
     off = f"{bed.start_offset_sec:.3f}"
     meta = ["-f", "ffmetadata", "-i", metadata_path, "-map_metadata", "2"] if metadata_path else []
     return [
         *_BASE, "-f", "concat", "-safe", "0", "-i", list_path, "-ss", off, "-i", bed.path, *meta,
-        "-filter_complex", bed_filter(bed), "-map", "[out]",
+        "-filter_complex", bed_filter(bed, loudnorm_stats), "-map", "[out]",
         "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", out_path,
     ]  # fmt: skip
 
@@ -249,15 +303,9 @@ def render_transcript(script: Script) -> str:
     hosts = script.hosts
     byline = [f"{hosts.a.name} (the Recapper)", f"{hosts.b.name} (the grounded foil)"]
     if hosts.c is not None:
-        # Seat C has held two different hosts: Pip (pre-2026-06) and Nell (2026-09→).
         role = _SEAT_C_ROLES.get(hosts.c.name, "the third chair")
         byline.append(f"{hosts.c.name} ({role})")
-    lines = [
-        f"# {script.title}",
-        "",
-        f"*Hosts: {' · '.join(byline)}*",
-        "",
-    ]
+    lines = [f"# {script.title}", "", f"*Hosts: {' · '.join(byline)}*", ""]
     for turn in script.turns:
         text = f"[{turn.emotion}] {turn.text}" if turn.emotion else turn.text
         lines.append(f"**{name_of(turn.speaker)}:** {text}")
@@ -266,8 +314,7 @@ def render_transcript(script: Script) -> str:
 
 
 def bed_offset(session_id: str) -> int:
-    """Deterministic seek (seconds) into the bed from the session id (any string id
-    hashes fine, incl. historical synthetic recap ids). Bounded well under the bed length."""
+    """Deterministic seek (seconds) into the bed from the session id."""
     h = 0
     for ch in session_id:
         h = (h * 31 + ord(ch)) & 0xFFFFFFFF
@@ -316,6 +363,45 @@ def _prepare_chapters_file(
     return str(meta_file)
 
 
+def _prepare_faded_clips_and_gaps(
+    work: Path,
+    manifest: AudioManifest,
+    script: Script,
+    files: list[str],
+    params: AudioParams,
+    *,
+    gap_options: GapOptions,
+    fade_in_ms: int,
+    fade_out_ms: int,
+    chunk_gap_ms: int,
+    rng: Callable[[], float] | None,
+    run: FfmpegRunner,
+) -> tuple[list[str], list[int]]:
+    """Build gap clips and faded audio clips inside ``work`` for either render mode."""
+    fmt = manifest.format
+
+    def gap_path(ms: int) -> str:
+        return str(work / f"gap-{ms}.{fmt}")
+
+    if manifest.mode == "dialogue":
+        gaps = compute_dialogue_gaps(manifest, script, default_gap_ms=chunk_gap_ms)
+        for ms in set(gaps):
+            run(make_room_tone_args(gap_path(ms), ms, params, fmt))
+        in_ms, out_ms = DIALOGUE_FADE_IN_MS, DIALOGUE_FADE_OUT_MS
+    else:
+        gaps = compute_gaps([c.speaker for c in manifest.clips], gap_options, rng)
+        for ms in set(gaps):
+            run(make_silence_args(gap_path(ms), ms, params, fmt))
+        in_ms, out_ms = fade_in_ms, fade_out_ms
+
+    clip_paths: list[str] = []
+    for i, clip_file in enumerate(files):
+        faded = str(work / f"clip-{i + 1:03d}.{fmt}")
+        run(fade_args(clip_file, faded, params, fmt, in_ms, out_ms))
+        clip_paths.append(faded)
+    return clip_paths, gaps
+
+
 def assemble_episode(
     manifest: AudioManifest,
     script: Script,
@@ -333,17 +419,13 @@ def assemble_episode(
     run: FfmpegRunner = run_ffmpeg,
 ) -> tuple[Path, Path]:
     """Stitch a session's clips into one normalized episode + write a transcript +
-    ``timings.json``. Returns (episode_path, transcript_path). Requires ffmpeg/ffprobe on PATH.
-
-    A relative clip path is resolved under ``clips_root`` (default ``out_dir``, the session
-    dir the clips were synthesized into); an old manifest's absolute path is used as is."""
+    ``timings.json``. Returns (episode_path, transcript_path). Requires ffmpeg/ffprobe on PATH."""
     if not manifest.clips:
         raise ValueError(f"No clips to assemble for {manifest.session_id}.")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     episode_path = out / f"{manifest.session_id}.episode.mp3"
     transcript_path = out / f"{manifest.session_id}.transcript.md"
-    fmt = manifest.format
     base = Path(clips_root) if clips_root is not None else out
     files = [str(c.resolve(base)) for c in manifest.clips]
 
@@ -359,33 +441,37 @@ def assemble_episode(
             dur if dur > 0 else clip.duration_ms
             for dur, clip in zip(probed_ms, manifest.clips, strict=True)
         ]
-
-        def silence_path(ms: int) -> str:
-            return str(work / f"gap-{ms}.{fmt}")
-
-        if manifest.mode == "dialogue":
-            gaps = [chunk_gap_ms] * (len(manifest.clips) - 1)
-            clip_paths = list(files)
-            if len(manifest.clips) > 1:
-                run(make_silence_args(silence_path(chunk_gap_ms), chunk_gap_ms, params, fmt))
-        else:
-            gaps = compute_gaps([c.speaker for c in manifest.clips], gap_options, rng)
-            for ms in set(gaps):
-                run(make_silence_args(silence_path(ms), ms, params, fmt))
-            clip_paths = []
-            for i, clip_file in enumerate(files):
-                faded = str(work / f"clip-{i + 1:03d}.{fmt}")
-                run(fade_args(clip_file, faded, params, fmt, fade_in_ms, fade_out_ms))
-                clip_paths.append(faded)
-
+        clip_paths, gaps = _prepare_faded_clips_and_gaps(
+            work,
+            manifest,
+            script,
+            files,
+            params,
+            gap_options=gap_options,
+            fade_in_ms=fade_in_ms,
+            fade_out_ms=fade_out_ms,
+            chunk_gap_ms=chunk_gap_ms,
+            rng=rng,
+            run=run,
+        )
         list_path = work / "concat.txt"
-        list_path.write_text(build_concat_list(clip_paths, gaps, silence_path), encoding="utf-8")
-
+        list_path.write_text(
+            build_concat_list(
+                clip_paths, gaps, lambda ms: str(work / f"gap-{ms}.{manifest.format}")
+            ),
+            encoding="utf-8",
+        )
         metadata_path = _prepare_chapters_file(
             work, manifest, script, clip_durations_ms, gaps, chapters, brief_data
         )
         resolved_bed = _resolve_bed(manifest, clip_durations_ms, gaps, bed)
-        run(concat_loudnorm_args(str(list_path), str(episode_path), resolved_bed, metadata_path))
+        measure = run(loudnorm_measure_args(str(list_path), str(work / "loudnorm.null")))
+        ln_stats = parse_loudnorm_stats(measure.stderr or "")
+        run(
+            concat_loudnorm_args(
+                str(list_path), str(episode_path), resolved_bed, metadata_path, ln_stats
+            )
+        )
 
     timings_payload = {"clip_durations_ms": clip_durations_ms, "gaps_ms": gaps}
     atomic_write_text(out / TIMINGS_FILENAME, json.dumps(timings_payload, indent=2) + "\n")

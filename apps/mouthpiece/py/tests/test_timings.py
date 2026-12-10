@@ -168,13 +168,22 @@ def test_assemble_writes_timings_and_embeds_chapters(tmp_path: Path) -> None:
                 ),
             )
         Path(args[-1]).write_bytes(b"\x00")
-        return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+        stderr = (
+            '{"input_i": "-18.2", "input_tp": "-1.9", "input_lra": "6.5", '
+            '"input_thresh": "-28.4", "target_offset": "0.1"}'
+            if "print_format=json" in " ".join(args)
+            else ""
+        )
+        return subprocess.CompletedProcess(args, 0, stdout="", stderr=stderr)
 
     assemble_episode(manifest, script, out_dir=tmp_path, brief_data=brief, run=fake_run)
     timings = json.loads((tmp_path / TIMINGS_FILENAME).read_text())
     assert timings == {"clip_durations_ms": [30_000, 45_000], "gaps_ms": [300]}
     concat_call = seen_ffmpeg[-1]
     assert "ffmetadata" in concat_call
+    assert "measured_I=-18.2" in " ".join(concat_call) and "linear=true" in " ".join(concat_call)
+    assert any("anoisesrc=color=pink" in " ".join(c) for c in seen_ffmpeg)
+    assert any("afade" in " ".join(c) for c in seen_ffmpeg)
     assert parse_duration_ms('{"format":{"duration":"12.345"}}') == 12_345
 
 

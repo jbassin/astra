@@ -73,12 +73,35 @@ def script_brief_block(
 ) -> tuple[str, BriefOutcome]:
     """The Pass A brief block for ``key`` and how it was obtained. A stored brief is
     corrected with `defs.kdl` by linguist's `stored_corrections`, not here."""
+    block, outcome, _mids, _title_ctx = script_brief_context(key, hosts, root=root)
+    return block, outcome
+
+
+def script_brief_context(
+    key: str, hosts: HostConfig, *, root: Path | None = None
+) -> tuple[str, BriefOutcome, list[int], str]:
+    """Load the producer brief for ``key`` and return:
+
+    ``(brief_block, outcome, moment_start_line_ids, title_context)``
+
+    where ``moment_start_line_ids`` are the sorted starting line ids of brief moments (for
+    snapping Pass A's midpoint split to a scene boundary) and ``title_context`` summarizes
+    key moment titles for Pass B's whole-episode title selection.
+    """
     try:
         brief = read_brief(key, root=root)
     except Exception as exc:  # noqa: BLE001 -- an unreadable brief falls back, logged
         log.warning("mouthpiece brief %s unreadable — falling back: %s", key, exc)
-        return "", "invalid"
+        return "", "invalid", [], ""
     if brief is None:
-        return "", "fallback"
+        return "", "fallback", [], ""
     newcomer = hosts.c.name if hosts.c is not None else "The newcomer"
-    return render_brief(brief, newcomer=newcomer), "used"
+    block = render_brief(brief, newcomer=newcomer)
+    moment_starts = sorted({min(m.line_ids) for m in brief.moments if m.line_ids})
+    moment_titles = [m.title.strip() for m in brief.moments if m.title.strip()]
+    title_ctx = (
+        ("Key moments across the full session: " + "; ".join(moment_titles))
+        if moment_titles
+        else ""
+    )
+    return block, "used", moment_starts, title_ctx

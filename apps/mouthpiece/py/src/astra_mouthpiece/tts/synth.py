@@ -58,6 +58,10 @@ DEFAULT_VOICES = VoiceConfig(a="mock-voice-a", b="mock-voice-b")
 #: matching.
 CLIP_KEY_VERSION = 1
 
+#: How many preceding dialogue chunk request IDs to pass in ``previous_request_ids``
+#: (ElevenLabs accepts up to 3; a rolling window of 3 keeps prosody steadier across chunks).
+MAX_LINKED_REQUEST_IDS = 3
+
 
 @dataclass(frozen=True, slots=True)
 class _Instruments:
@@ -306,9 +310,10 @@ def _synthesize_dialogue_chunks(
 
     clips: list[TtsClip] = []
     keys: set[str] = set()
-    # The previous chunk's request ID (rendered now or stored with its cached clip). It is
-    # sent but kept out of the key: linking is best-effort, and an edit must not cascade.
-    previous_id: str | None = None
+    # Rolling window of up to 3 preceding chunk request IDs (rendered now or stored with
+    # cached clips). Sent for prosodic continuity, kept out of the clip cache key so an
+    # edit never cascades. A clip without a stored ID resets the chain.
+    previous_ids: list[str] = []
     cursor = 0
     for i, chunk in enumerate(chunks):
         turn_indices = [indexed[j][0] for j in range(cursor, cursor + len(chunk))]
@@ -321,10 +326,13 @@ def _synthesize_dialogue_chunks(
             [{"voice": d.voice, "text": d.text, "emotion": None} for d in inputs],
         )
         req = DialogueRequest(
-            inputs=inputs, previous_request_ids=[previous_id] if previous_id else []
+            inputs=inputs, previous_request_ids=list(previous_ids[-MAX_LINKED_REQUEST_IDS:])
         )
         clip = store.clip(key, lambda req=req: synth_dialogue(req))
-        previous_id = clip.request_id
+        if clip.request_id:
+            previous_ids = [*previous_ids, clip.request_id][-MAX_LINKED_REQUEST_IDS:]
+        else:
+            previous_ids = []
         keys.add(key)
         clips.append(
             TtsClip(

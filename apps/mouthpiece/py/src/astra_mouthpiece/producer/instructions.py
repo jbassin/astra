@@ -42,11 +42,17 @@ class ProduceBrief(dspy.Signature):
     3. Callbacks. Look back with `list_episodes`, `read_episode`, `search_transcripts` and
        `search_scripts` for real connections to earlier sessions: a promise coming due, a
        returning character, a mystery that moved, a running joke the hosts already made on
-       an earlier episode. Cite the earlier session's date. Never invent history.
+       an earlier episode, or a theory/reaction the newcomer herself raised on an earlier
+       episode she was on. Cite the earlier session's date. Never invent history.
     4. Open threads. List the unresolved questions tonight raised that the hosts could
        speculate about, grounded in what actually happened.
     5. Newcomer questions. Write the plain questions the newcomer would ask to catch up
-       (who is that, why does that matter, how close was that).
+       on older campaign history or unexplained lore (who is that, why does that matter,
+       how close was that).
+    6. Debate sparks. Pick 1 or 2 genuinely ambiguous choices, risks, or NPC motives from
+       tonight where two reasonable fans would read the moment differently — e.g. whether
+       a bold play was clever or reckless, or two competing reads on what a faction really
+       wants. Leave empty if nothing in the session genuinely splits opinion.
 
     Leave out rules mechanics, dice, and statblock language; the hosts talk about the
     story. Keep notes short and concrete; the writer has the full transcript.

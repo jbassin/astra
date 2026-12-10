@@ -239,10 +239,16 @@ def test_the_pronunciation_lexicon_is_part_of_the_dialogue_key(tmp_path: Path) -
 
 
 def test_each_dialogue_chunk_links_to_the_previous_one(tmp_path: Path) -> None:
-    script = _script("aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc")
+    script = _script("aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc", "dddddddddd", "eeeeeeeeee")
     provider = CountingDialogue(ids=True)
     manifest = synthesize_script(script, provider=provider, voices=VOICES, out_dir=tmp_path)
-    assert provider.previous == [[], ["req-aaaaaaaaaa"], ["req-bbbbbbbbbb"]]
+    assert provider.previous == [
+        [],
+        ["req-aaaaaaaaaa"],
+        ["req-aaaaaaaaaa", "req-bbbbbbbbbb"],
+        ["req-aaaaaaaaaa", "req-bbbbbbbbbb", "req-cccccccccc"],
+        ["req-bbbbbbbbbb", "req-cccccccccc", "req-dddddddddd"],
+    ]
     meta = manifest.clips[1].resolve(tmp_path).with_suffix(".json").read_text()
     assert json.loads(meta) == {"duration_ms": 7, "request_id": "req-bbbbbbbbbb"}
 
