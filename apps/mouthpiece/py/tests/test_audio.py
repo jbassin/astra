@@ -76,6 +76,22 @@ def test_apply_pronunciations_first_occurrence_skips_tags() -> None:
     assert out == "/ˈfɛrɪn/ and Faerrin [Faerrin] done"
 
 
+def test_apply_pronunciations_case_insensitive_longest_first_and_ipa_safe() -> None:
+    lex = {
+        "Phlogiston": "flə.ˈdʒɪs.tɒn",
+        "phlogiston": "flə.ˈdʒɪs.tɒn",
+        "Anzu": "ˈɑn.zu",
+        "Anzu Vex": "ˈɑn.zu vɛks",
+        # A short term whose letters appear inside an IPA string must never rewrite the IPA.
+        "zu": "ˈzuː",
+    }
+    out = apply_pronunciations(
+        "The phlogiston and Phlogiston burned near Anzu Vex and Anzu.",
+        lex,
+    )
+    assert out == "The /flə.ˈdʒɪs.tɒn/ and Phlogiston burned near /ˈɑn.zu vɛks/ and /ˈɑn.zu/."
+
+
 # ── dialogue chunking ──────────────────────────────────────────────────────
 def test_chunk_turns_respects_budget() -> None:
     turns = [ScriptTurn(speaker="A", text="x" * 40) for _ in range(5)]

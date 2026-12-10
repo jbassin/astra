@@ -45,12 +45,13 @@ needs neither.
     writer both get `astra.md`: the GM's other games in the Astra, from `being.kdl`, so the
     earlier campaigns' wiki pages count as this world's lore.
   - `script RUN_DIR [--model ID]` (PAID): writes the roundtable script from that dossier
-    (`pass_a.txt`, `script.json`, `report.md`); a prepared run is validated again first. Pass A runs on `mouthpiece.script-model`
-    (Kimi, as for the recaps) unless `--model` is given; Pass B stays on `mouthpiece.model`.
+    (`pass_a.txt`, `script.json`, `report.md`); a prepared run is validated again first. Pass A
+    runs on `mouthpiece.script-model` unless `--model` is given, using the Dec 1 spoken-style
+    rules, `sanitize_pass_a_transcript`, and `ScriptPassCache`; Pass B stays on `mouthpiece.model`.
   - `render RUN_DIR` (PAID and LIVE): copies the script into `episodes/<id>/`, synthesizes it
-    with the configured TTS provider, assembles the episode and touches `.last-rendered`, so
-    the linguist-commit path unit publishes it to the mouthpiece site. A follow-up gets its
-    own spoiler-free synopsis.
+    with the configured TTS provider and the `defs.kdl` IPA pronunciation lexicon, assembles the
+    episode and touches `.last-rendered`, so the linguist-commit path unit publishes it to the
+    mouthpiece site. A follow-up gets its own spoiler-free synopsis.
 
 - **`astra-mouthpiece-tierlist`**, run as `just mouthpiece-tierlist <subcommand>`. Two
   boards in one episode: the villains of the whole Astra ranked S to D by how dangerous they

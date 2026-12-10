@@ -55,6 +55,7 @@ from astra_mouthpiece.hosts import load_hosts
 from astra_mouthpiece.inputs import episodes_root
 from astra_mouthpiece.lint import score_script
 from astra_mouthpiece.roster import build_roster_block
+from astra_mouthpiece.script_cache import SCRIPT_CACHE_DIR, ScriptPassCache
 from astra_ontology_being import BEING_KDL_PATH, load_being
 
 from ..producer.experiment import host_shares, script_words
@@ -195,6 +196,7 @@ def _cmd_script(args: argparse.Namespace) -> int:
     dress_model = cfg.mouthpiece.model or cfg.llm.default_model
     model = args.model or cfg.mouthpiece.script_model or dress_model
     client = LiteLLMClient(caller="mouthpiece.roundtable")
+    pass_cache = ScriptPassCache(run / SCRIPT_CACHE_DIR)
     raw, script = generate_roundtable_script(
         client,
         episode_id(show, latest),
@@ -206,9 +208,11 @@ def _cmd_script(args: argparse.Namespace) -> int:
         followup=followup,
         model=model,
         dress_model=dress_model,
+        cache=pass_cache,
     )
     (run / "pass_a.txt").write_text(raw, encoding="utf-8")
     (run / "script.json").write_text(script.model_dump_json(indent=2), encoding="utf-8")
+    pass_cache.clear()
     words = script_words(script)
     shares = ", ".join(f"{k} {v:.0%}" for k, v in host_shares(script).items())
     report = "\n".join(

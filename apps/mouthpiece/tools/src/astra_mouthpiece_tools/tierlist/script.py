@@ -4,9 +4,12 @@ file (no session transcript), then the unchanged Pass B dressing
 
 from __future__ import annotations
 
-from astra_llm import LlmClient, TextRequest
+from astra_llm import LlmClient
 from astra_mouthpiece.models import HostConfig, Script
-from astra_mouthpiece.script import DEFAULT_SCRIPT_MAX_TOKENS, dress_transcript
+from astra_mouthpiece.script import DEFAULT_SCRIPT_MAX_TOKENS
+from astra_mouthpiece.script_cache import ScriptPassCache
+
+from ..special import run_special_script, spoken_style_rules
 
 
 def _evidence_rules(a: str, b: str, c: str) -> str:
@@ -96,6 +99,8 @@ QUOTING: retell moments in the hosts' own words. A short verbatim fragment is fi
 exact wording IS the point (a line an NPC is known for), at most five or six in the
 episode, and never announced as a quotation ("quote", "end quote", "and I quote").
 
+{spoken_style_rules(hosts)}
+
 LENGTH: about 6,000 words (about 35 minutes), never more than about 6,500. Spend the room
 on the arguments, not on listing names; do not pad or circle back to restate a placement.
 
@@ -132,16 +137,18 @@ def generate_tierlist_script(
     model: str | None = None,
     dress_model: str | None = None,
     max_tokens: int = DEFAULT_SCRIPT_MAX_TOKENS,
+    cache: ScriptPassCache | None = None,
 ) -> tuple[str, Script]:
-    """Pass A (tier list, on ``model``) → Pass B (unchanged dressing, on ``dress_model``,
-    else ``model``). Returns (raw Pass A, script)."""
-    req = TextRequest(
-        user_content=build_tierlist_user_content(episode_id, overview, roster, cast_block, astra),
+    """Pass A (tier list, cached + sanitized, on ``model``) → Pass B (unchanged dressing,
+    cached, on ``dress_model``, else ``model``). Returns (Pass A text, script)."""
+    return run_special_script(
+        client,
+        episode_id=episode_id,
         system=build_tierlist_system_prompt(hosts),
+        user_content=build_tierlist_user_content(episode_id, overview, roster, cast_block, astra),
+        hosts=hosts,
+        model=model,
+        dress_model=dress_model,
         max_tokens=max_tokens,
+        cache=cache,
     )
-    if model is not None:
-        req.model = model
-    raw = client.call_text(req)
-    dress = dress_model or model
-    return raw, dress_transcript(client, raw, episode_id, hosts, model=dress, max_tokens=max_tokens)

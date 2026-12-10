@@ -18,26 +18,41 @@ _TAG_SPAN = re.compile(r"(\[[^\]]*\])")
 
 
 def apply_pronunciations(text: str, lexicon: Lexicon) -> str:
-    """Wrap known terms in inline IPA (`/ipa/`) for v3. Each term once (first
-    whole-word occurrence); never rewrites text inside existing `[audio tags]`."""
-    terms = list(lexicon.keys())
-    if not terms:
+    """Wrap known terms in inline IPA (`/ipa/`) for v3/v4. Each term once per turn
+    (first whole-word occurrence, case-insensitive, longest term first); never rewrites
+    text inside existing `[audio tags]` or inside an already-substituted `/ipa/` span."""
+    if not lexicon:
         return text
 
+    # Normalize keys case-insensitively (longest first so multi-word terms win over
+    # substrings; first-seen entry wins when the lexicon has case duplicates).
+    ipa_by_cf: dict[str, str] = {}
+    ordered_terms: list[str] = []
+    for term in sorted(lexicon.keys(), key=len, reverse=True):
+        cf = term.casefold()
+        if cf not in ipa_by_cf:
+            ipa_by_cf[cf] = lexicon[term]
+            ordered_terms.append(term)
+
+    pattern = re.compile(
+        r"\b(?:" + "|".join(re.escape(t) for t in ordered_terms) + r")\b",
+        re.IGNORECASE,
+    )
+
     # Split on [..] tag spans; with a capturing group, tag spans land on odd
-    # indices and are left untouched.
+    # indices and are left untouched. Single-pass regex substitution per segment
+    # guarantees already-emitted `/ipa/` text is never re-scanned.
     parts = _TAG_SPAN.split(text)
     applied: set[str] = set()
-    for i in range(len(parts)):
-        if i % 2 == 1:  # a [tag] span
-            continue
-        segment = parts[i]
-        for term in terms:
-            if term in applied:
-                continue
-            pattern = re.compile(rf"\b{re.escape(term)}\b")
-            if pattern.search(segment):
-                segment = pattern.sub(f"/{lexicon[term]}/", segment, count=1)
-                applied.add(term)
-        parts[i] = segment
+
+    def _replace(match: re.Match[str]) -> str:
+        cf = match.group(0).casefold()
+        if cf in applied:
+            return match.group(0)
+        applied.add(cf)
+        return f"/{ipa_by_cf[cf]}/"
+
+    for i in range(0, len(parts), 2):
+        if parts[i]:
+            parts[i] = pattern.sub(_replace, parts[i])
     return "".join(parts)

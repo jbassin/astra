@@ -4,9 +4,12 @@ dossier (no session transcript), then the unchanged Pass B dressing
 
 from __future__ import annotations
 
-from astra_llm import LlmClient, TextRequest
+from astra_llm import LlmClient
 from astra_mouthpiece.models import HostConfig, Script
-from astra_mouthpiece.script import DEFAULT_SCRIPT_MAX_TOKENS, dress_transcript
+from astra_mouthpiece.script import DEFAULT_SCRIPT_MAX_TOKENS
+from astra_mouthpiece.script_cache import ScriptPassCache
+
+from ..special import run_special_script, spoken_style_rules
 
 
 def _evidence_rules(a: str, b: str, c: str) -> str:
@@ -145,6 +148,8 @@ QUOTING: retell moments in the hosts' own words. A short verbatim fragment is fi
 exact wording IS the clue (a strange phrase an NPC used), at most five or six in the
 episode, and never announced as a quotation ("quote", "end quote", "and I quote").
 
+{spoken_style_rules(hosts)}
+
 LENGTH: this is a long special — roughly 7,000 to 8,000 words (about 45 minutes), never
 more than about 8,500. Use the room for depth on each mystery, not for repetition; do not
 pad or circle back to restate a theory.
@@ -183,18 +188,20 @@ def generate_roundtable_script(
     model: str | None = None,
     dress_model: str | None = None,
     max_tokens: int = DEFAULT_SCRIPT_MAX_TOKENS,
+    cache: ScriptPassCache | None = None,
 ) -> tuple[str, Script]:
-    """Pass A (roundtable, on ``model``) → Pass B (unchanged dressing, on ``dress_model``,
-    else ``model``). Returns (raw Pass A, script)."""
-    req = TextRequest(
+    """Pass A (roundtable, cached + sanitized, on ``model``) → Pass B (unchanged dressing,
+    cached, on ``dress_model``, else ``model``). Returns (Pass A text, script)."""
+    return run_special_script(
+        client,
+        episode_id=episode_id,
+        system=build_roundtable_system_prompt(hosts, followup=followup),
         user_content=build_roundtable_user_content(
             episode_id, overview, roster, dossier_block, astra
         ),
-        system=build_roundtable_system_prompt(hosts, followup=followup),
+        hosts=hosts,
+        model=model,
+        dress_model=dress_model,
         max_tokens=max_tokens,
+        cache=cache,
     )
-    if model is not None:
-        req.model = model
-    raw = client.call_text(req)
-    dress = dress_model or model
-    return raw, dress_transcript(client, raw, episode_id, hosts, model=dress, max_tokens=max_tokens)
