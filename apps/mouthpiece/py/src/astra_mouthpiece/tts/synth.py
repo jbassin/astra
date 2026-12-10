@@ -191,18 +191,23 @@ class _ClipStore:
         return removed
 
 
-def speakable_turns(turns: list[ScriptTurn]) -> list[ScriptTurn]:
-    """Drop turns with nothing to say once the [audio tags] are stripped. The model
-    occasionally emits a bare stage direction as a turn ("[stunned silence]"); no
-    backend can voice it, and ElevenLabs rejects the whole dialogue chunk over it."""
-    kept: list[ScriptTurn] = []
-    for turn in turns:
+def _indexed_speakable_turns(turns: list[ScriptTurn]) -> list[tuple[int, ScriptTurn]]:
+    """Like ``speakable_turns``, keeping each kept turn's 0-based index in ``turns``."""
+    kept: list[tuple[int, ScriptTurn]] = []
+    for idx, turn in enumerate(turns):
         if strip_audio_tags(turn.text).strip():
-            kept.append(turn)
+            kept.append((idx, turn))
         else:
             _log.warning("skipping tag-only turn for %s: %r", turn.speaker, turn.text)
             _instruments().skipped.add(1, {"speaker": turn.speaker})
     return kept
+
+
+def speakable_turns(turns: list[ScriptTurn]) -> list[ScriptTurn]:
+    """Drop turns with nothing to say once the [audio tags] are stripped. The model
+    occasionally emits a bare stage direction as a turn ("[stunned silence]"); no
+    backend can voice it, and ElevenLabs rejects the whole dialogue chunk over it."""
+    return [turn for _, turn in _indexed_speakable_turns(turns)]
 
 
 def synthesize_script(
@@ -256,7 +261,7 @@ def _synthesize_per_turn(
 ) -> tuple[list[TtsClip], set[str]]:
     clips: list[TtsClip] = []
     keys: set[str] = set()
-    for i, turn in enumerate(speakable_turns(script.turns)):
+    for i, (turn_idx, turn) in enumerate(_indexed_speakable_turns(script.turns)):
         req = SynthesisRequest(
             text=turn.text, voice=voices.by_id(turn.speaker), emotion=turn.emotion
         )
@@ -274,6 +279,7 @@ def _synthesize_per_turn(
                 speaker=turn.speaker,
                 path=store.manifest_path(key),
                 duration_ms=clip.duration_ms,
+                turn_indices=[turn_idx],
             )
         )
     return clips, keys
@@ -292,8 +298,9 @@ def _synthesize_dialogue_chunks(
         return _apply(render_delivery(turn.text, turn.emotion, True), lexicon)
 
     dialogue_provider = cast(DialogueTTSProvider, provider)
+    indexed = _indexed_speakable_turns(script.turns)
     chunks = chunk_turns(
-        speakable_turns(script.turns), dialogue_provider.dialogue_budget, lambda t: len(render(t))
+        [t for _, t in indexed], dialogue_provider.dialogue_budget, lambda t: len(render(t))
     )
     synth_dialogue = dialogue_provider.synthesize_dialogue
 
@@ -302,7 +309,10 @@ def _synthesize_dialogue_chunks(
     # The previous chunk's request ID (rendered now or stored with its cached clip). It is
     # sent but kept out of the key: linking is best-effort, and an edit must not cascade.
     previous_id: str | None = None
+    cursor = 0
     for i, chunk in enumerate(chunks):
+        turn_indices = [indexed[j][0] for j in range(cursor, cursor + len(chunk))]
+        cursor += len(chunk)
         inputs = [DialogueInput(text=render(t), voice=voices.by_id(t.speaker)) for t in chunk]
         key = clip_key(
             identity,
@@ -322,6 +332,7 @@ def _synthesize_dialogue_chunks(
                 speaker=chunk[0].speaker,
                 path=store.manifest_path(key),
                 duration_ms=clip.duration_ms,
+                turn_indices=turn_indices,
             )
         )
     return clips, keys

@@ -11,11 +11,22 @@ import json
 import random
 import subprocess
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from astra_sessions import atomic_write_text
+
 from .models import AudioManifest, Script, SpeakerId
+from .timings import (
+    build_clip_spans,
+    estimate_turn_starts_ms,
+    extract_chapters_from_brief,
+    reconstruct_turn_groups,
+)
+
+#: Sidecar file written alongside `manifest.json` holding exact ffprobe clip durations + gaps.
+TIMINGS_FILENAME = "timings.json"
 
 #: EBU R128 podcast loudness target.
 LOUDNORM = "loudnorm=I=-16:TP=-1.5:LRA=11"
@@ -46,11 +57,55 @@ class BedOptions:
 
 
 def probe_args(path: str) -> list[str]:
-    """ffprobe argv that prints a clip's audio stream params as JSON."""
+    """ffprobe argv that prints a clip's audio stream params and duration as JSON."""
     return [
         "ffprobe", "-v", "error", "-select_streams", "a:0",
-        "-show_entries", "stream=sample_rate,channels,codec_name", "-of", "json", path,
+        "-show_entries", "stream=sample_rate,channels,codec_name:format=duration",
+        "-of", "json", path,
     ]  # fmt: skip
+
+
+def parse_duration_ms(stdout: str) -> int:
+    """Parse ffprobe JSON ``format.duration`` → milliseconds (0 when absent/unparseable)."""
+    try:
+        seconds = float(json.loads(stdout).get("format", {}).get("duration", 0))
+    except (ValueError, TypeError, AttributeError):
+        return 0
+    return round(seconds * 1000) if seconds > 0 else 0
+
+
+def _escape_ffmeta(value: str) -> str:
+    """Escape special FFMETADATA characters (`\\`, `=`, `;`, `#`, newlines)."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace("=", "\\=")
+        .replace(";", "\\;")
+        .replace("#", "\\#")
+        .replace("\n", " ")
+    )
+
+
+def build_ffmetadata(chapters: Sequence[tuple[str, int]], total_ms: int) -> str:
+    """Render FFMETADATA1 chapter blocks for ffmpeg `-f ffmetadata` embedding."""
+    ordered = sorted(
+        ((title, max(0, min(total_ms, start_ms))) for title, start_ms in chapters),
+        key=lambda c: c[1],
+    )
+    lines = [";FFMETADATA1"]
+    for i, (title, start_ms) in enumerate(ordered):
+        next_start = ordered[i + 1][1] if i + 1 < len(ordered) else total_ms
+        end_ms = max(start_ms + 1, next_start)
+        lines.extend(
+            [
+                "",
+                "[CHAPTER]",
+                "TIMEBASE=1/1000",
+                f"START={start_ms}",
+                f"END={end_ms}",
+                f"title={_escape_ffmeta(title)}",
+            ]
+        )
+    return "\n".join(lines) + "\n"
 
 
 def parse_probe(stdout: str) -> AudioParams:
@@ -105,16 +160,25 @@ def bed_filter(bed: BedOptions) -> str:
     )
 
 
-def concat_loudnorm_args(list_path: str, out_path: str, bed: BedOptions | None = None) -> list[str]:
-    """ffmpeg argv: concat the list + EBU R128 loudnorm → 128 kbps mp3 (bed optional)."""
+def concat_loudnorm_args(
+    list_path: str,
+    out_path: str,
+    bed: BedOptions | None = None,
+    metadata_path: str | None = None,
+) -> list[str]:
+    """ffmpeg argv: concat the list + EBU R128 loudnorm → 128 kbps mp3 (bed + chapters optional)."""
     if bed is None:
+        meta = (
+            ["-f", "ffmetadata", "-i", metadata_path, "-map_metadata", "1"] if metadata_path else []
+        )
         return [
-            *_BASE, "-f", "concat", "-safe", "0", "-i", list_path,
+            *_BASE, "-f", "concat", "-safe", "0", "-i", list_path, *meta,
             "-af", LOUDNORM, "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", out_path,
         ]  # fmt: skip
     off = f"{bed.start_offset_sec:.3f}"
+    meta = ["-f", "ffmetadata", "-i", metadata_path, "-map_metadata", "2"] if metadata_path else []
     return [
-        *_BASE, "-f", "concat", "-safe", "0", "-i", list_path, "-ss", off, "-i", bed.path,
+        *_BASE, "-f", "concat", "-safe", "0", "-i", list_path, "-ss", off, "-i", bed.path, *meta,
         "-filter_complex", bed_filter(bed), "-map", "[out]",
         "-c:a", "libmp3lame", "-b:a", "128k", "-ar", "44100", out_path,
     ]  # fmt: skip
@@ -221,6 +285,37 @@ def run_ffmpeg(args: list[str]) -> subprocess.CompletedProcess[str]:
 FfmpegRunner = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 
+def _prepare_chapters_file(
+    work: Path,
+    manifest: AudioManifest,
+    script: Script,
+    clip_durations_ms: Sequence[int],
+    gaps: Sequence[int],
+    chapters: Sequence[tuple[str, int]] | None,
+    brief_data: Mapping[str, object] | None,
+) -> str | None:
+    """Resolve chapter markers and write `chapters.ffmeta` when chapters exist."""
+    total_ms = sum(clip_durations_ms) + sum(gaps)
+    if total_ms <= 0:
+        return None
+    resolved = list(chapters) if chapters is not None else []
+    if not resolved and brief_data is not None:
+        raw_turns = [(t.speaker, t.text) for t in script.turns]
+        turn_groups = (
+            [c.turn_indices for c in manifest.clips]
+            if all(c.turn_indices is not None for c in manifest.clips)
+            else reconstruct_turn_groups(raw_turns, len(manifest.clips), mode=manifest.mode)
+        )
+        spans = build_clip_spans(clip_durations_ms, gaps, [g for g in turn_groups if g is not None])
+        turn_starts = estimate_turn_starts_ms(raw_turns, total_ms=total_ms, clip_spans=spans)
+        resolved = extract_chapters_from_brief(brief_data, raw_turns, turn_starts)
+    if not resolved:
+        return None
+    meta_file = work / "chapters.ffmeta"
+    meta_file.write_text(build_ffmetadata(resolved, total_ms), encoding="utf-8")
+    return str(meta_file)
+
+
 def assemble_episode(
     manifest: AudioManifest,
     script: Script,
@@ -232,11 +327,13 @@ def assemble_episode(
     fade_in_ms: int = DEFAULT_FADE_IN_MS,
     fade_out_ms: int = DEFAULT_FADE_OUT_MS,
     chunk_gap_ms: int = DEFAULT_CHUNK_GAP_MS,
+    chapters: Sequence[tuple[str, int]] | None = None,
+    brief_data: Mapping[str, object] | None = None,
     rng: Callable[[], float] | None = None,
     run: FfmpegRunner = run_ffmpeg,
 ) -> tuple[Path, Path]:
-    """Stitch a session's clips into one normalized episode + write a transcript.
-    Returns (episode_path, transcript_path). Requires ffmpeg/ffprobe on PATH.
+    """Stitch a session's clips into one normalized episode + write a transcript +
+    ``timings.json``. Returns (episode_path, transcript_path). Requires ffmpeg/ffprobe on PATH.
 
     A relative clip path is resolved under ``clips_root`` (default ``out_dir``, the session
     dir the clips were synthesized into); an old manifest's absolute path is used as is."""
@@ -252,7 +349,16 @@ def assemble_episode(
 
     with tempfile.TemporaryDirectory() as work_str:
         work = Path(work_str)
-        params = parse_probe(run(probe_args(files[0])).stdout)
+        first_probe = run(probe_args(files[0])).stdout
+        params = parse_probe(first_probe)
+        probed_ms = [
+            parse_duration_ms(first_probe),
+            *(parse_duration_ms(run(probe_args(f)).stdout) for f in files[1:]),
+        ]
+        clip_durations_ms = [
+            dur if dur > 0 else clip.duration_ms
+            for dur, clip in zip(probed_ms, manifest.clips, strict=True)
+        ]
 
         def silence_path(ms: int) -> str:
             return str(work / f"gap-{ms}.{fmt}")
@@ -275,20 +381,28 @@ def assemble_episode(
         list_path = work / "concat.txt"
         list_path.write_text(build_concat_list(clip_paths, gaps, silence_path), encoding="utf-8")
 
-        resolved_bed = _resolve_bed(manifest, gaps, bed)
-        run(concat_loudnorm_args(str(list_path), str(episode_path), resolved_bed))
+        metadata_path = _prepare_chapters_file(
+            work, manifest, script, clip_durations_ms, gaps, chapters, brief_data
+        )
+        resolved_bed = _resolve_bed(manifest, clip_durations_ms, gaps, bed)
+        run(concat_loudnorm_args(str(list_path), str(episode_path), resolved_bed, metadata_path))
 
+    timings_payload = {"clip_durations_ms": clip_durations_ms, "gaps_ms": gaps}
+    atomic_write_text(out / TIMINGS_FILENAME, json.dumps(timings_payload, indent=2) + "\n")
     transcript_path.write_text(render_transcript(script), encoding="utf-8")
     return episode_path, transcript_path
 
 
 def _resolve_bed(
-    manifest: AudioManifest, gaps: list[int], bed: BedOptions | None
+    manifest: AudioManifest,
+    clip_durations_ms: Sequence[int],
+    gaps: list[int],
+    bed: BedOptions | None,
 ) -> BedOptions | None:
     """Fill a requested bed's episode-length + per-session seek (or None)."""
     if bed is None or not Path(bed.path).exists():
         return None
-    clip_ms = sum(c.duration_ms for c in manifest.clips)
+    clip_ms = sum(clip_durations_ms)
     return BedOptions(
         path=str(Path(bed.path).resolve()),
         gain=bed.gain,

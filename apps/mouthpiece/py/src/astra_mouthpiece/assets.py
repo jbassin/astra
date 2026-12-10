@@ -376,10 +376,20 @@ def session_episode(
     with _tracer.start_as_current_span("mouthpiece.session_episode") as span:
         span.set_attribute("mouthpiece.key", key)
         script = _read_script(root, key)
-        manifest = AudioManifest.model_validate_json(
-            (_session_dir(root, key) / "manifest.json").read_text()
+        sdir = _session_dir(root, key)
+        manifest = AudioManifest.model_validate_json((sdir / "manifest.json").read_text())
+        brief_file = sdir / "brief.json"
+        brief_data = None
+        if brief_file.is_file():
+            import json
+
+            try:
+                brief_data = json.loads(brief_file.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                brief_data = None
+        episode, transcript = assemble_episode(
+            manifest, script, out_dir=sdir, brief_data=brief_data
         )
-        episode, transcript = assemble_episode(manifest, script, out_dir=_session_dir(root, key))
         # Publish sentinel: a flat, gitignored marker at the episodes root, bind-mounted to
         # the host, where the linguist-commit.path unit watches it (systemd path units are
         # not recursive, so a write inside the session dir can't trigger anything itself).

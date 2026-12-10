@@ -46,30 +46,22 @@ from astra_sessions import date_sort_key
 from pydantic import BaseModel, ConfigDict, model_validator
 from pydantic.alias_generators import to_camel
 
+from .assemble import DEFAULT_CHUNK_GAP_MS, TIMINGS_FILENAME
 from .models import RECAP_MARKER, EpisodeKind, kind_from_id, stored_kind
+from .timings import (
+    discover_clip_spans,
+    estimate_turn_starts_ms,
+    extract_chapters_from_brief,
+    extract_wiki_links_from_brief,
+)
+from .tts.tags import strip_audio_tags as strip_audio_tags
 
 EPISODE_SUFFIX = ".episode.mp3"
 TRANSCRIPT_SUFFIX = ".transcript.md"
 INDEX_FILENAME = "episodes-index.json"
 
-#: Inline ElevenLabs v3 audio tag, e.g. "[laughs]" — ported from caster `tags.ts`.
-_TAG_RE = re.compile(r"\[[^\][]*\]")
-_PUNCT_SPACE_RE = re.compile(r"\s+([,.!?;:])")
-_MULTI_SPACE_RE = re.compile(r"\s{2,}")
-
 
 # ── pure helpers (ported 1:1 from face `episodes.ts`) ────────────────────────
-
-
-def strip_audio_tags(text: str) -> str:
-    """Remove inline v3 audio tags + tidy the whitespace (port of `stripAudioTags`).
-
-    "[warm] Hey — [laughs] big week." → "Hey — big week."
-    """
-    out = _TAG_RE.sub(" ", text)
-    out = _PUNCT_SPACE_RE.sub(r"\1", out)
-    out = _MULTI_SPACE_RE.sub(" ", out)
-    return out.strip()
 
 
 def parse_id(session_id: str) -> tuple[int, str, str]:
@@ -164,6 +156,23 @@ class TranscriptLine(_CamelModel):
     speaker: str
     name: str
     text: str
+    #: Estimated start offset in the episode MP3 (ms), or None when audio is absent.
+    start_ms: int | None = None
+
+
+class EpisodeChapter(_CamelModel):
+    """One episode chapter marker derived from the producer brief + audio timings."""
+
+    title: str
+    start_ms: int
+
+
+class WikiLink(_CamelModel):
+    """A verified Akasha wiki page mentioned in this episode's producer notes."""
+
+    name: str
+    page: str
+    note: str = ""
 
 
 class EpisodeEntry(_CamelModel):
@@ -193,10 +202,15 @@ class EpisodeEntry(_CamelModel):
     hosts: dict[str, EpisodeHost]
     synopsis: str
     duration_ms: int
+    audio_bytes: int = 0
     has_audio: bool
     has_transcript: bool
     #: Cache-bust token for `mp3Url` (`size36-mtime36`); "" when no mp3 on disk.
     audio_version: str
+    #: Chapter markers aligned from `brief.json` moments + clip timings (empty when none).
+    chapters: list[EpisodeChapter] = []
+    #: Verified Akasha wiki pages mentioned in `brief.json` lore notes.
+    wiki_links: list[WikiLink] = []
     #: The roundtable transcript (speaker-attributed, audio-tags stripped).
     transcript: list[TranscriptLine]
 
@@ -229,6 +243,14 @@ class SessionInput:
     hosts: dict[str, EpisodeHost] | None = None
     #: The stored kind (`stored_kind`); None means `kind_from_id`.
     kind: EpisodeKind | None = None
+    #: Byte size of the assembled episode mp3 (0 when absent; used for RSS enclosures).
+    audio_bytes: int = 0
+    #: Per-turn start offsets in ms (same length as `turns`, or empty when unrendered).
+    turn_starts_ms: tuple[int, ...] = ()
+    #: Aligned chapter markers ``(title, start_ms)``.
+    chapters: tuple[tuple[str, int], ...] = ()
+    #: Verified Akasha wiki links ``(name, page, note)``.
+    wiki_links: tuple[tuple[str, str, str], ...] = ()
 
 
 def _dedup_by_id(sessions: list[SessionInput]) -> list[SessionInput]:
@@ -275,8 +297,9 @@ def build_index(
                 speaker=speaker,
                 name=ep_hosts[speaker].name if speaker in ep_hosts else speaker,
                 text=strip_audio_tags(text),
+                start_ms=s.turn_starts_ms[i] if i < len(s.turn_starts_ms) else None,
             )
-            for speaker, text in s.turns
+            for i, (speaker, text) in enumerate(s.turns)
         ]
         entries.append(
             EpisodeEntry(
@@ -294,9 +317,14 @@ def build_index(
                 hosts=ep_hosts,
                 synopsis=strip_audio_tags(s.synopsis),
                 duration_ms=s.duration_ms,
+                audio_bytes=s.audio_bytes,
                 has_audio=s.has_audio,
                 has_transcript=s.has_transcript,
                 audio_version=s.audio_version,
+                chapters=[EpisodeChapter(title=t, start_ms=ms) for t, ms in s.chapters],
+                wiki_links=[
+                    WikiLink(name=name, page=page, note=note) for name, page, note in s.wiki_links
+                ],
                 transcript=transcript,
             )
         )
@@ -355,6 +383,13 @@ def _episode_id(script: dict, fallback: str) -> str:
     return sid if isinstance(sid, str) and sid else fallback
 
 
+def _audio_bytes(mp3: Path) -> int:
+    try:
+        return mp3.stat().st_size
+    except OSError:
+        return 0
+
+
 def discover_sessions(
     out_root: Path, overrides: SessionOverrides | None = None
 ) -> list[SessionInput]:
@@ -374,24 +409,52 @@ def discover_sessions(
         script = _read_json(script_path)
         if script is None or not isinstance(script.get("title"), str):
             continue
-        sid = _episode_id(script, script_path.parent.name)
-        digest = _read_json(script_path.parent / "digest.json") or {}
+        session_dir = script_path.parent
+        sid = _episode_id(script, session_dir.name)
+        digest = _read_json(session_dir / "digest.json") or {}
         synopsis = digest.get("synopsis")
-        mp3 = script_path.parent / f"{sid}{EPISODE_SUFFIX}"
-        transcript = script_path.parent / f"{sid}{TRANSCRIPT_SUFFIX}"
+        mp3 = session_dir / f"{sid}{EPISODE_SUFFIX}"
+        transcript = session_dir / f"{sid}{TRANSCRIPT_SUFFIX}"
         override = overrides.for_episode(sid)
+        turns = _read_turns(script)
+        duration_ms = _probe_duration_ms(mp3)
+        clip_spans = (
+            discover_clip_spans(
+                session_dir,
+                turns,
+                probe_duration_ms=_probe_duration_ms,
+                timings_filename=TIMINGS_FILENAME,
+                default_dialogue_gap_ms=DEFAULT_CHUNK_GAP_MS,
+            )
+            if duration_ms > 0
+            else None
+        )
+        turn_starts = tuple(
+            estimate_turn_starts_ms(turns, total_ms=duration_ms, clip_spans=clip_spans)
+        )
+        brief = _read_json(session_dir / "brief.json")
+        chapters = (
+            tuple(extract_chapters_from_brief(brief, turns, turn_starts))
+            if isinstance(brief, dict) and turn_starts
+            else ()
+        )
+        wiki_links = tuple(extract_wiki_links_from_brief(brief)) if isinstance(brief, dict) else ()
         sessions.append(
             SessionInput(
                 id=sid,
                 title=override.title if override and override.title else script["title"],
                 synopsis=synopsis if isinstance(synopsis, str) else "",
-                duration_ms=_probe_duration_ms(mp3),
+                duration_ms=duration_ms,
+                audio_bytes=_audio_bytes(mp3),
                 has_audio=mp3.is_file(),
                 has_transcript=transcript.is_file(),
                 audio_version=_audio_version(mp3),
-                turns=_read_turns(script),
+                turns=turns,
                 hosts=_read_hosts(script),
                 kind=stored_kind(script, sid, overrides),
+                turn_starts_ms=turn_starts,
+                chapters=chapters,
+                wiki_links=wiki_links,
             )
         )
     return sessions
