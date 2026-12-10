@@ -357,3 +357,119 @@ def test_script_refuses_an_invalid_prepared_dossier(
     assert cli.cli(["script", str(run_dir), "--allow-stale"]) == 1
     assert "no previous.txt" in capsys.readouterr().err
     assert not (run_dir / "script.json").exists()
+
+
+def test_special_script_sanitizes_pass_a_and_uses_cache(tmp_path: Path) -> None:
+    from astra_mouthpiece.script_cache import ScriptPassCache
+    from astra_mouthpiece_tools.roundtable.script import generate_roundtable_script
+
+    hosts = load_hosts()
+    calls = {"text": 0, "tool": 0}
+    seen_dressing: list[str] = []
+
+    class LeakyClient:
+        def call_text(self, req: TextRequest) -> str:
+            calls["text"] += 1
+            return (
+                "Thinking: let me check word count\n"
+                "Bram: Okay, hear me out.\n"
+                "# Heading\n"
+                "Maeve: Go on."
+            )
+
+        def call_tool(self, req: ToolCallRequest) -> Json:
+            calls["tool"] += 1
+            seen_dressing.append(req.user_content)
+            return {
+                "title": "The Theory",
+                "turns": [
+                    {"speaker": "A", "text": "Okay, hear me out."},
+                    {"speaker": "B", "text": "Go on."},
+                ],
+            }
+
+    cache = ScriptPassCache(tmp_path / "script-cache")
+    raw, script = generate_roundtable_script(
+        LeakyClient(),
+        "000.s.2026-1-1-special-roundtable",
+        "OV",
+        "ROSTER",
+        "DOSSIER",
+        hosts,
+        cache=cache,
+    )
+    assert raw == "Bram: Okay, hear me out.\nMaeve: Go on."
+    assert "Thinking:" not in seen_dressing[0] and "# Heading" not in seen_dressing[0]
+    assert script.title == "The Theory"
+    assert calls == {"text": 1, "tool": 1}
+
+    # Re-running with the same cache reuses both Pass A and Pass B without extra LLM calls.
+    raw2, script2 = generate_roundtable_script(
+        LeakyClient(),
+        "000.s.2026-1-1-special-roundtable",
+        "OV",
+        "ROSTER",
+        "DOSSIER",
+        hosts,
+        cache=cache,
+    )
+    assert raw2 == raw and script2 == script
+    assert calls == {"text": 1, "tool": 1}
+
+
+def test_render_special_passes_pronunciations_to_tts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import astra_lexicon
+    import astra_mouthpiece.assemble as assemble_mod
+    import astra_mouthpiece.resources as res_mod
+    import astra_mouthpiece.tts.synth as synth_mod
+    from astra_mouthpiece.models import AudioManifest, TtsClip, VoiceConfig
+    from astra_mouthpiece_tools import special
+
+    hosts = load_hosts()
+    sid = "000.through-a-song-darkly.2026-10-29-special-roundtable"
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    script = Script(
+        session_id=sid,
+        title="Theory Time",
+        hosts=hosts,
+        turns=[ScriptTurn(speaker="A", text="Faerrin is weird.")],
+    )
+    (run_dir / "script.json").write_text(script.model_dump_json())
+
+    ep_root = tmp_path / "episodes"
+    ep_root.mkdir()
+    monkeypatch.setattr(special, "episodes_root", lambda: ep_root)
+
+    class FakeTts:
+        def build(self) -> object:
+            return object()
+
+    monkeypatch.setattr(astra_lexicon, "load_pronunciations", lambda: {"Faerrin": "ˈfɛə.rɪn"})
+    monkeypatch.setattr(res_mod, "default_tts", FakeTts)
+
+    seen_pron: list[object] = []
+
+    def fake_synth(s: Script, **kwargs: object) -> AudioManifest:
+        seen_pron.append(kwargs.get("pronunciations"))
+        return AudioManifest(
+            session_id=s.session_id,
+            mode="dialogue",
+            format="mp3",
+            voices=VoiceConfig(a="va", b="vb", c="vc"),
+            clips=[TtsClip(index=1, speaker="A", path="clips/k.mp3", duration_ms=1000)],
+        )
+
+    def fake_assemble(m: AudioManifest, s: Script, **kwargs: object) -> tuple[Path, Path]:
+        out = Path(str(kwargs["out_dir"]))
+        return out / f"{s.session_id}.episode.mp3", out / f"{s.session_id}.transcript.md"
+
+    monkeypatch.setattr(synth_mod, "synthesize_script", fake_synth)
+    monkeypatch.setattr(assemble_mod, "assemble_episode", fake_assemble)
+
+    msg = special.render_special(run_dir, "A spoiler-free synopsis.")
+    assert "1 clips" in msg
+    assert seen_pron == [{"Faerrin": "ˈfɛə.rɪn"}]
+    assert (ep_root / ".last-rendered").read_text() == sid

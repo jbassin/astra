@@ -155,6 +155,8 @@ def test_tierlist_prompt_carries_both_boards_and_the_length_rule() -> None:
     assert "about 6,000 words" in system and "never more than about 6,500" in system
     assert "never invent an event" in system and "homebrew" in system
     assert "no dice results" in system
+    assert "Spoken, not written:" in system and "No shouting on the page:" in system
+    assert "Red Lantern" in system  # unrelated spoken exemplar included
     user = build_tierlist_user_content("ep", "SEASONS", "THE TABLE: x", "BOARD ONE", "ASTRA: y")
     assert user.index("ASTRA: y") < user.index("SEASON OVERVIEW") < user.index("CAST FILE")
 
