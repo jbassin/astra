@@ -19,7 +19,7 @@ export const Route = createFileRoute("/")({
   component: HomeComponent,
 });
 
-function pickContinueEpisode(listening: ListeningState): GeneratedEpisode | null {
+function pickContinueEpisode(listening: ListeningState) {
   if (listening.lastId) {
     const p = listening.byId[listening.lastId];
     if (p && !p.done && p.currentSec > 0) {
