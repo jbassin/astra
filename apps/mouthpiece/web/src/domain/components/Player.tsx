@@ -1,16 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+
+import {
+  markEpisodeDone,
+  nextPlaybackRate,
+  readSavedPosition,
+  readSavedRate,
+  savePosition,
+  saveRate,
+} from "@/domain/lib/listening";
 
 // The audio player — ported 1:1 from faerrin face/src/islands/Player.tsx (Solid →
 // React): MediaSession (OS lock-screen / headset controls, PNG artwork), pointer-
-// capture scrubbing, and localStorage resume. All browser-API access sits inside the
-// mount effect, so the component SSR-renders the static transport and hydrates safely.
+// capture scrubbing, playback speed, and localStorage resume. All browser-API access
+// sits inside effects/handlers, so the component SSR-renders the static transport and
+// hydrates safely.
 //
 // React port note (the load-bearing difference from Solid): Solid's `scrubbing()` /
 // `duration()` accessors are always current, but React closures capture state at
 // effect-run time. The DOM/MediaSession listeners are attached ONCE (mount), so they
-// read the live values through refs (`scrubbingRef`/`durationRef`) — otherwise a
-// scrub would be overwritten by `timeupdate` and `skip`'s clamp would use a stale
-// duration. State still drives the render; the refs mirror it for the listeners.
+// read the live values through refs (`scrubbingRef`/`durationRef`/`onTimeChangeRef`) —
+// otherwise a scrub would be overwritten by `timeupdate` and `skip`'s clamp would use a
+// stale duration. State still drives the render; the refs mirror it for the listeners.
+
+export interface PlayerHandle {
+  seek: (seconds: number, autoplay?: boolean) => void;
+}
 
 interface PlayerProps {
   id: string;
@@ -22,6 +36,10 @@ interface PlayerProps {
   runtimeMs: number;
   /** Content hash for cache-busting the lock-screen artwork (iOS caches it hard). */
   iconVersion?: string;
+  /** Called as playback position advances or seeks (seconds). */
+  onTimeChange?: (seconds: number) => void;
+  /** Imperative handle for chapter / transcript click-to-seek. */
+  ref?: Ref<PlayerHandle>;
 }
 
 function mmss(sec: number): string {
@@ -36,20 +54,32 @@ function mmss(sec: number): string {
 
 const SKIP = 15; // seconds
 
-export default function Player({ id, src, title, artist, runtimeMs, iconVersion }: PlayerProps) {
+export default function Player({
+  id,
+  src,
+  title,
+  artist,
+  runtimeMs,
+  iconVersion,
+  onTimeChange,
+  ref,
+}: PlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
-  const posKey = `caster:pos:${id}`;
 
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDurationState] = useState(runtimeMs / 1000);
   const [ready, setReady] = useState(false);
   const [scrubbing, setScrubbingState] = useState(false);
+  const [rate, setRateState] = useState(1);
 
   // Live mirrors the once-attached listeners read (see the port note above).
   const scrubbingRef = useRef(false);
   const durationRef = useRef(runtimeMs / 1000);
+  const onTimeChangeRef = useRef(onTimeChange);
+  onTimeChangeRef.current = onTimeChange;
+
   const setScrubbing = (v: boolean) => {
     scrubbingRef.current = v;
     setScrubbingState(v);
@@ -58,17 +88,17 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
     durationRef.current = v;
     setDurationState(v);
   };
+  const updateCurrent = (sec: number) => {
+    setCurrent(sec);
+    onTimeChangeRef.current?.(sec);
+  };
 
   const frac = duration > 0 ? Math.min(1, current / duration) : 0;
 
   const savePos = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    try {
-      localStorage.setItem(posKey, String(audio.currentTime));
-    } catch {
-      /* storage may be unavailable (private mode) — ignore */
-    }
+    savePosition(id, audio.currentTime);
   };
 
   const syncPosition = () => {
@@ -88,6 +118,24 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
     }
   };
 
+  const seekToSeconds = (sec: number, autoplay = false) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const d = durationRef.current;
+    const clamped = d > 0 ? Math.min(d, Math.max(0, sec)) : Math.max(0, sec);
+    audio.currentTime = clamped;
+    updateCurrent(clamped);
+    syncPosition();
+    savePos();
+    if (autoplay && audio.paused) {
+      void audio.play();
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    seek: (seconds: number, autoplay = true) => seekToSeconds(seconds, autoplay),
+  }));
+
   const seekToClientX = (clientX: number) => {
     const audio = audioRef.current;
     const track = trackRef.current;
@@ -97,7 +145,7 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
     const d = durationRef.current;
     if (d > 0) {
       audio.currentTime = f * d;
-      setCurrent(audio.currentTime);
+      updateCurrent(audio.currentTime);
     }
   };
 
@@ -105,7 +153,8 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
     const audio = audioRef.current;
     if (!audio) return;
     audio.currentTime = Math.min(durationRef.current, Math.max(0, audio.currentTime + delta));
-    setCurrent(audio.currentTime);
+    updateCurrent(audio.currentTime);
+    syncPosition();
     savePos();
   };
 
@@ -114,6 +163,17 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
     if (!audio) return;
     if (audio.paused) void audio.play();
     else audio.pause();
+  };
+
+  const cycleRate = () => {
+    const next = nextPlaybackRate(rate);
+    setRateState(next);
+    saveRate(next);
+    const audio = audioRef.current;
+    if (audio) {
+      audio.playbackRate = next;
+      syncPosition();
+    }
   };
 
   const onTrackPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -145,30 +205,38 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
   };
 
   // OS-level media session + audio events, attached once at mount (mirrors face's
-  // onMount/onCleanup). Browser-only; never runs during SSR.
-  // oxlint-disable react-hooks/exhaustive-deps -- mount-once setup; listeners read live refs, props are stable per episode page (full-page nav remounts)
+  // onMount/onCleanup). Browser-only; never runs during SSR. Caller keys `<Player>` on
+  // `episode.id` so SPA navigation between episodes remounts cleanly.
+  // oxlint-disable react-hooks/exhaustive-deps -- mount-once setup; listeners read live refs, component keyed by episode id
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
     const ms = typeof navigator !== "undefined" ? navigator.mediaSession : undefined;
 
+    const initialRate = readSavedRate();
+    if (initialRate !== 1) {
+      audio.playbackRate = initialRate;
+      setRateState(initialRate);
+    }
+
     const onMeta = () => {
       if (Number.isFinite(audio.duration) && audio.duration > 0) setDuration(audio.duration);
       setReady(true);
-      const saved = Number(localStorage.getItem(posKey));
-      if (Number.isFinite(saved) && saved > 0 && saved < audio.duration - 1) {
+      const saved = readSavedPosition(id);
+      if (saved > 0 && saved < audio.duration - 1) {
         audio.currentTime = saved;
-        setCurrent(saved);
+        updateCurrent(saved);
       }
       syncPosition();
     };
     const onTime = () => {
-      if (!scrubbingRef.current) setCurrent(audio.currentTime);
+      if (!scrubbingRef.current) updateCurrent(audio.currentTime);
       syncPosition();
     };
     const onPlay = () => {
       setPlaying(true);
       if (ms) ms.playbackState = "playing";
+      savePos();
     };
     const onPause = () => {
       setPlaying(false);
@@ -178,11 +246,7 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
     const onEnd = () => {
       setPlaying(false);
       if (ms) ms.playbackState = "none";
-      try {
-        localStorage.removeItem(posKey);
-      } catch {
-        /* ignore */
-      }
+      markEpisodeDone(id);
     };
     audio.addEventListener("loadedmetadata", onMeta);
     audio.addEventListener("timeupdate", onTime);
@@ -221,7 +285,7 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
         if (d.seekTime == null) return;
         if (d.fastSeek && "fastSeek" in audio) audio.fastSeek(d.seekTime);
         else audio.currentTime = d.seekTime;
-        setCurrent(audio.currentTime);
+        updateCurrent(audio.currentTime);
         syncPosition();
         savePos();
       });
@@ -325,6 +389,15 @@ export default function Player({ id, src, title, artist, runtimeMs, iconVersion 
         </div>
         <div className="player-times">
           <span>{mmss(current)}</span>
+          <button
+            type="button"
+            className={`player-rate${rate !== 1 ? " is-boosted" : ""}`}
+            onClick={cycleRate}
+            aria-label={`Playback speed ${rate}x`}
+            title="Cycle playback speed"
+          >
+            {rate}×
+          </button>
           <span className="player-total">{mmss(duration)}</span>
         </div>
       </div>

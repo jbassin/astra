@@ -3,16 +3,20 @@
 mouthpiece-frontend lists the recap podcast episodes and plays them, with a speaker-attributed
 transcript, at `https://mouthpiece.iridi.cc`. It is a TanStack Start SSR app on the strider
 template (see `apps/strider/web/README.md`): Compose service `mouthpiece-frontend`, port 10366,
-`service.name=astra.mouthpiece-frontend`. Routes: `/` (episode grid), `/episode/$id` (player and
-transcript) and `/episodes.json` (a date → `{link, title}` map that the wiki and Discord link to).
+`service.name=astra.mouthpiece-frontend`. Routes: `/` (episode grid with Continue Listening, kind/arc filters, and sort), `/episode/$id`
+(player with speed control, clickable chapters, Akasha wiki links, audio-synced searchable
+transcript, and Prev/Next nav), `/episodes.json` (the date → `{link, title}` map that the wiki
+and Discord link to), and `/feed.xml` (RSS 2.0 + iTunes podcast feed).
 
 ## Data
 
 - **Catalog (baked at build):** one file, `mouthpiece/snapshot/episodes-index.json` in the
   astra-data clone. mouthpiece-backend owns all shaping (sort order, arc titles, episode numbers,
-  durations, the stripped and host-named transcript); this app only reads it and ports no helpers.
-  `scripts/build-content.ts` splits it into `src/generated/episodes.ts` (the grid) and
-  `transcripts.ts` (episode pages only), and writes `public/episodes.json`.
+  durations, per-turn `startMs`, chapters, wiki links, audio byte size, and the stripped and
+  host-named transcript); this app only reads it. `scripts/build-content.ts` emits
+  `src/generated/episodes.ts` (the grid + metadata), code-split per-episode modules under
+  `src/generated/transcripts/<i>.ts` with lazy loaders in `transcripts.ts`, plus
+  `public/episodes.json` and `public/feed.xml`.
 - **Audio (runtime):** `/audio/<id>.mp3` is served from `/ruby/data/astra-state/audio/mouthpiece`
   (config `mouthpiece-frontend.audio-dir`, mounted at `/audio`) through site-kit `staticMounts`,
   which answers Range requests so seeking works. Audio never enters the image.

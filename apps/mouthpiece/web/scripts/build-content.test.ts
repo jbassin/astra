@@ -1,8 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
+
 import { describe, expect, test } from "vitest";
 
 // The global-setup runs build-content first, so the generated modules exist.
 import { EPISODES, SITE } from "@/generated/episodes";
-import { TRANSCRIPTS } from "@/generated/transcripts";
+import { TRANSCRIPT_COUNTS, TRANSCRIPT_LOADERS } from "@/generated/transcripts";
 
 function defined<T>(value: T | undefined, what: string): T {
   if (value === undefined) throw new Error(`expected ${what}`);
@@ -10,8 +13,11 @@ function defined<T>(value: T | undefined, what: string): T {
 }
 
 describe("build-content (reads the committed episodes-index.json)", () => {
-  test("emits the catalog + SITE meta", () => {
+  test("emits the catalog + SITE meta incl. iconVersion and origins", () => {
     expect(SITE.title).toBe("Mouthpiece");
+    expect(SITE.publicOrigin).toMatch(/^https?:\/\//);
+    expect(SITE.akashaOrigin).toMatch(/^https?:\/\//);
+    expect(SITE.iconVersion).toMatch(/^[0-9a-f]{8}$/);
     // The snapshot is live-derived (grows as the pipeline runs) — assert a floor, not
     // an exact count, matching akasha's content-agnostic cutover posture.
     expect(EPISODES.length).toBeGreaterThanOrEqual(7);
@@ -36,14 +42,27 @@ describe("build-content (reads the committed episodes-index.json)", () => {
     expect(e.hosts.A?.name).toBe("Bram");
     // EPISODES[0] is a historical (metadata-only) entry → no audioVersion → no ?v=
     expect(e.mp3Url).toBe(`/audio/${e.id}.mp3`);
+    expect(Array.isArray(e.chapters)).toBe(true);
+    expect(Array.isArray(e.wikiLinks)).toBe(true);
   });
 
-  test("transcripts split into their own module, keyed by episode id, stripped", () => {
+  test("transcripts code-split into per-episode lazy loaders, keyed by episode id", async () => {
     const e = defined(EPISODES[0], "an episode");
-    const lines = defined(TRANSCRIPTS[e.id], "a transcript");
+    const loader = defined(TRANSCRIPT_LOADERS[e.id], "a transcript loader");
+    const lines = (await loader()).default;
     expect(lines.length).toBeGreaterThan(0);
+    expect(TRANSCRIPT_COUNTS[e.id]).toBe(lines.length);
     expect(defined(lines[0], "a transcript line").name).toMatch(/Bram|Maeve|Pip/);
     // the catalog episode shape no longer carries the transcript inline
     expect(e).not.toHaveProperty("transcript");
+  });
+
+  test("emits public/feed.xml podcast RSS feed", () => {
+    const feedPath = path.resolve(import.meta.dirname, "../public/feed.xml");
+    const xml = fs.readFileSync(feedPath, "utf8");
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(xml).toContain('<rss version="2.0"');
+    expect(xml).toContain("<title>Mouthpiece</title>");
+    expect(xml).toContain("/feed.xml");
   });
 });

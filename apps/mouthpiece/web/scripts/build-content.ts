@@ -8,12 +8,15 @@
 // backend owns all the shaping (sort, arc titles, episode numbers, ffprobe
 // duration, the stripped + name-resolved transcript); the frontend is
 // a pure consumer and ports no helpers. Emits:
-//   - src/generated/episodes.ts    — the lean catalog (grid + episode header);
-//   - src/generated/transcripts.ts — id → transcript lines (episode page only, so
-//     the ~440 KB of transcripts code-splits out of the grid bundle);
-//   - public/episodes.json         — the date→{link,title} deep-link map, the
-//     wiki/Discord contract; vite copies public/ into dist/client.
+//   - src/generated/episodes.ts       — the lean catalog (grid + episode header);
+//   - src/generated/transcripts.ts    — lazy per-episode dynamic-import thunks + line counts
+//     pointing at src/generated/transcripts/<i>.ts so visiting one episode loads only its
+//     own transcript (never the multi-megabyte full corpus);
+//   - public/episodes.json            — the date→{link,title} deep-link map, the
+//     wiki/Discord contract; vite copies public/ into dist/client;
+//   - public/feed.xml                 — RSS 2.0 + iTunes podcast feed for podcast apps.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +28,8 @@ import {
   emitModule,
 } from "@astra/content-build";
 import { loadSiteConfig } from "@astra/site-kit";
+
+import { renderPodcastRss } from "../src/domain/lib/rss";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(HERE, "../src/generated");
@@ -46,6 +51,16 @@ interface ManifestLine {
   speaker: string;
   name: string;
   text: string;
+  startMs?: number | null;
+}
+interface ManifestChapter {
+  title: string;
+  startMs: number;
+}
+interface ManifestWikiLink {
+  name: string;
+  page: string;
+  note?: string;
 }
 /** What an episode is (mouthpiece-backend `EpisodeKind`); only a "session" is numbered. */
 type EpisodeKind = "session" | "recap" | "special";
@@ -65,9 +80,12 @@ interface ManifestEpisode {
   hosts: Record<string, ManifestHost>;
   synopsis: string;
   durationMs: number;
+  audioBytes?: number;
   hasAudio: boolean;
   hasTranscript: boolean;
   audioVersion: string;
+  chapters?: ManifestChapter[];
+  wikiLinks?: ManifestWikiLink[];
   transcript: ManifestLine[];
 }
 interface Manifest {
@@ -75,25 +93,54 @@ interface Manifest {
 }
 
 /** Same-origin audio URL with face's `?v=` cache-bust (served off the mounted
- *  volume at /audio/<id>.mp3; the 173 MB never enters the bundle or the image). */
+ *  volume at /audio/<id>.mp3; the audio never enters the bundle or the image). */
 function mp3Url(id: string, audioVersion: string): string {
   const base = `/audio/${id}.mp3`;
   return audioVersion ? `${base}?v=${audioVersion}` : base;
 }
 
+/** Short content hash of public/icon-512.png for iOS lock-screen artwork cache-busting. */
+function computeIconVersion(): string {
+  const iconPath = path.join(PUBLIC_DIR, "icon-512.png");
+  try {
+    return crypto.createHash("sha256").update(fs.readFileSync(iconPath)).digest("hex").slice(0, 8);
+  } catch {
+    return "";
+  }
+}
+
 /** The lean catalog module (grid + episode header) — transcript split out. */
-function emitEpisodes(episodes: ManifestEpisode[]): string {
-  const catalog = episodes.map(({ transcript: _t, ...rest }) => ({
-    ...rest,
-    mp3Url: mp3Url(rest.id, rest.audioVersion),
-  }));
+function emitEpisodes(
+  episodes: ManifestEpisode[],
+  site: { publicOrigin: string; akashaOrigin: string; iconVersion: string },
+): string {
+  const catalog = episodes.map(
+    ({ transcript: _t, audioBytes = 0, chapters = [], wikiLinks = [], ...rest }) => ({
+      ...rest,
+      audioBytes,
+      chapters,
+      wikiLinks: wikiLinks.map((w) => ({ name: w.name, page: w.page, note: w.note ?? "" })),
+      mp3Url: mp3Url(rest.id, rest.audioVersion),
+    }),
+  );
   const body = [
     "/** The episode catalog, read from mouthpiece-backend's episodes-index.json.",
     " *  Sorted arc-then-date with recaps as arc capstones; the backend owns all the",
-    " *  shaping. Transcript lines live in ./transcripts (split out of the grid bundle). */",
+    " *  shaping. Transcript lines live in ./transcripts (code-split per episode). */",
     "export interface GeneratedHost {",
     "  name: string;",
     "  persona: string;",
+    "}",
+    "",
+    "export interface GeneratedChapter {",
+    "  title: string;",
+    "  startMs: number;",
+    "}",
+    "",
+    "export interface GeneratedWikiLink {",
+    "  name: string;",
+    "  page: string;",
+    "  note: string;",
     "}",
     "",
     "export interface GeneratedEpisode {",
@@ -112,14 +159,23 @@ function emitEpisodes(episodes: ManifestEpisode[]): string {
     "  hosts: Record<string, GeneratedHost>;",
     "  synopsis: string;",
     "  durationMs: number;",
+    "  audioBytes: number;",
     "  hasAudio: boolean;",
     "  hasTranscript: boolean;",
     "  audioVersion: string;",
+    "  chapters: GeneratedChapter[];",
+    "  wikiLinks: GeneratedWikiLink[];",
     "  /** Same-origin audio URL with a content cache-bust. */",
     "  mp3Url: string;",
     "}",
     "",
-    `export const SITE = { title: ${JSON.stringify(SITE_TITLE)}, description: ${JSON.stringify(SITE_DESCRIPTION)} } as const;`,
+    `export const SITE = ${JSON.stringify({
+      title: SITE_TITLE,
+      description: SITE_DESCRIPTION,
+      publicOrigin: site.publicOrigin,
+      akashaOrigin: site.akashaOrigin,
+      iconVersion: site.iconVersion,
+    })} as const;`,
     `export const EPISODES: GeneratedEpisode[] = ${JSON.stringify(catalog, null, 2)};`,
     "",
   ].join("\n");
@@ -127,38 +183,76 @@ function emitEpisodes(episodes: ManifestEpisode[]): string {
   return `episodes: ${catalog.length}`;
 }
 
-/** id → transcript lines (the episode page imports this; ~440 KB stays out of grid). */
+/** Code-split per-episode transcripts (mirrors akasha's emitTranscriptBodies pattern):
+ *  one lazy module per episode under generated/transcripts/<i>.ts plus dynamic-import
+ *  thunks + line counts in generated/transcripts.ts so visiting one episode loads only
+ *  its own transcript. */
 function emitTranscripts(episodes: ManifestEpisode[]): string {
-  const byId: Record<string, ManifestLine[]> = {};
-  for (const e of episodes) byId[e.id] = e.transcript;
+  const dir = path.join(OUT_DIR, "transcripts");
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+
+  const thunks: string[] = [];
+  const counts: Record<string, number> = {};
+  episodes.forEach((e, i) => {
+    const normalized = e.transcript.map((line) =>
+      typeof line.startMs === "number"
+        ? { speaker: line.speaker, name: line.name, text: line.text, startMs: line.startMs }
+        : { speaker: line.speaker, name: line.name, text: line.text },
+    );
+    fs.writeFileSync(
+      path.join(dir, `${i}.ts`),
+      `// AUTO-GENERATED by @astra/content-build. Do not edit.\nimport type { GeneratedTranscriptLine } from "../transcripts";\nconst lines: GeneratedTranscriptLine[] = ${JSON.stringify(normalized)};\nexport default lines;\n`,
+    );
+    thunks.push(`  ${JSON.stringify(e.id)}: () => import("./transcripts/${i}"),`);
+    counts[e.id] = normalized.length;
+  });
+
   const body = [
     "/** Episode transcripts (speaker-attributed, audio-tags stripped, host names",
-    " *  resolved — all by the backend), keyed by episode id. Imported only by the",
-    " *  episode route so the grid bundle stays lean. */",
+    " *  resolved — all by the backend), code-split one lazy module per episode so",
+    " *  opening an episode loads only its own transcript. */",
     "export interface GeneratedTranscriptLine {",
     "  speaker: string;",
     "  name: string;",
     "  text: string;",
+    "  startMs?: number;",
     "}",
     "",
-    `export const TRANSCRIPTS: Record<string, GeneratedTranscriptLine[]> = ${JSON.stringify(byId)};`,
+    "export const TRANSCRIPT_LOADERS: Record<string, () => Promise<{ default: GeneratedTranscriptLine[] }>> = {",
+    ...thunks,
+    "};",
+    `export const TRANSCRIPT_COUNTS: Record<string, number> = ${JSON.stringify(counts)};`,
     "",
   ].join("\n");
   emitModule(OUT_DIR, "transcripts.ts", body);
-  return `transcripts: ${Object.keys(byId).length}`;
+  return `transcripts: ${episodes.length} episodes code-split`;
 }
 
-/** The /episodes.json deep-link map — date→{link,title} against public-origin,
- *  the wiki/Discord cross-system contract (faerrin face/src/pages/episodes.json.ts).
- *  Distinct from the build-INPUT episodes-index.json. */
-function emitDeepLinks(episodes: ManifestEpisode[], baseUrl: string): string {
+/** The /episodes.json deep-link map + /feed.xml podcast RSS feed. */
+function emitPublicArtifacts(
+  episodes: ManifestEpisode[],
+  baseUrl: string,
+  iconVersion: string,
+): string {
   const map: Record<string, { link: string; title: string }> = {};
   for (const e of episodes) {
     map[e.date] = { link: `${baseUrl}/episode/${e.id}`, title: e.episodeTitle };
   }
   fs.mkdirSync(PUBLIC_DIR, { recursive: true });
   fs.writeFileSync(path.join(PUBLIC_DIR, "episodes.json"), JSON.stringify(map));
-  return `episodes.json: ${Object.keys(map).length} deep-links @ ${baseUrl}`;
+
+  const rss = renderPodcastRss(
+    episodes.map((e) => ({
+      ...e,
+      audioBytes: e.audioBytes ?? 0,
+      mp3Url: mp3Url(e.id, e.audioVersion),
+    })),
+    { title: SITE_TITLE, description: SITE_DESCRIPTION, baseUrl, iconVersion },
+  );
+  fs.writeFileSync(path.join(PUBLIC_DIR, "feed.xml"), rss);
+  const audioCount = episodes.filter((e) => e.hasAudio).length;
+  return `public: episodes.json (${Object.keys(map).length}), feed.xml (${audioCount} audio items) @ ${baseUrl}`;
 }
 
 const episodesSource = defineContentSource({
@@ -167,11 +261,14 @@ const episodesSource = defineContentSource({
     const manifest = JSON.parse(fs.readFileSync(SNAPSHOT, "utf8")) as Manifest;
     const episodes = manifest.episodes;
     // Node-safe config locator (works under bun-run, vite, and vitest).
-    const baseUrl = loadSiteConfig().mouthpieceFrontend.publicOrigin.replace(/\/$/, "");
-    const catalogSummary = emitEpisodes(episodes);
+    const cfg = loadSiteConfig();
+    const publicOrigin = cfg.mouthpieceFrontend.publicOrigin.replace(/\/$/, "");
+    const akashaOrigin = cfg.akashaFrontend.publicOrigin.replace(/\/$/, "");
+    const iconVersion = computeIconVersion();
+    const catalogSummary = emitEpisodes(episodes, { publicOrigin, akashaOrigin, iconVersion });
     const transcriptSummary = emitTranscripts(episodes);
-    const deepLinkSummary = emitDeepLinks(episodes, baseUrl);
-    return `${catalogSummary}\n  ${transcriptSummary}\n  ${deepLinkSummary}`;
+    const publicSummary = emitPublicArtifacts(episodes, publicOrigin, iconVersion);
+    return `${catalogSummary}\n  ${transcriptSummary}\n  ${publicSummary}`;
   },
 });
 

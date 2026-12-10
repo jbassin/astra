@@ -1,0 +1,373 @@
+/* Listening UX styles layered after globals.css: RSS links, Continue Listening banner,
+ * catalog filter/sort controls, card progress bars, playback rate control, clickable
+ * chapters, Akasha wiki chips, audio-synced transcript controls, and Prev/Next nav. */
+
+.site-rss {
+  margin-left: auto;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--color-rule-bright);
+  border-radius: 0.25rem;
+  color: var(--color-ink-dim);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.site-rss:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  text-decoration: none;
+}
+.site-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.site-foot-rss {
+  color: var(--color-ink-dim);
+}
+.hero-rss {
+  color: var(--color-accent);
+}
+
+/* ── continue listening banner + catalog controls ─────────────────────────── */
+.continue-banner {
+  margin-top: 1rem;
+  padding: 0.9rem 1.15rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-accent);
+  border-radius: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.continue-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--color-accent);
+}
+.continue-badge {
+  padding: 0.08rem 0.4rem;
+  background: var(--color-elevated);
+  border-radius: 0.2rem;
+  color: var(--color-ink-dim);
+}
+.continue-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  color: var(--color-ink);
+}
+.continue-link:hover {
+  text-decoration: none;
+}
+.continue-link:hover .continue-title {
+  color: var(--color-accent);
+}
+.continue-title {
+  font-family: var(--font-display), serif;
+  font-size: 1.25rem;
+  line-height: 1.15;
+}
+.continue-time {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.74rem;
+  color: var(--color-ink-dim);
+}
+
+.catalog-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.filter-pill,
+.sort-toggle,
+.arc-select {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 0.32rem 0.68rem;
+  background: var(--color-panel);
+  color: var(--color-ink-dim);
+  border: 1px solid var(--color-rule);
+  border-radius: 0.3rem;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.filter-pill:hover,
+.sort-toggle:hover,
+.arc-select:hover {
+  border-color: var(--color-rule-bright);
+  color: var(--color-ink);
+}
+.filter-pill.is-active {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-elevated);
+}
+.catalog-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── card states + progress bar ───────────────────────────────────────────── */
+.card {
+  position: relative;
+  overflow: hidden;
+}
+.card.is-done {
+  opacity: 0.8;
+}
+.card.is-done:hover {
+  opacity: 1;
+}
+.card-num.is-special,
+.ep-num.is-special {
+  color: var(--color-accent-amber);
+}
+.card-status.is-done {
+  padding: 0.08rem 0.4rem;
+  border: 1px solid var(--color-rule-bright);
+  border-radius: 0.25rem;
+  color: var(--color-ink-faint);
+}
+.card-runtime.is-resume {
+  color: var(--color-accent);
+}
+.card-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--color-elevated);
+}
+.card-progress-fill {
+  height: 100%;
+  background: var(--color-accent);
+}
+
+/* ── player speed + chapters + wiki chips ─────────────────────────────────── */
+.player-times {
+  align-items: center;
+}
+.player-rate {
+  background: var(--color-elevated);
+  border: 1px solid var(--color-rule);
+  border-radius: 0.25rem;
+  padding: 0.08rem 0.45rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  color: var(--color-ink-dim);
+  cursor: pointer;
+}
+.player-rate:hover,
+.player-rate.is-boosted {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.ep-chapters,
+.ep-wiki {
+  margin-bottom: 1.75rem;
+}
+.chapter-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.chapter-btn {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  color: var(--color-ink);
+  font-family: var(--font-body), serif;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+.chapter-btn:hover {
+  background: var(--color-panel);
+  border-color: var(--color-rule);
+}
+.chapter-item.is-active .chapter-btn {
+  background: var(--color-panel);
+  border-color: var(--color-accent);
+}
+.chapter-time {
+  flex: none;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.74rem;
+  color: var(--color-accent);
+  min-width: 3.1rem;
+}
+.chapter-title {
+  flex: 1;
+}
+
+.wiki-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.wiki-chip {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  padding: 0.25rem 0.6rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-rule);
+  border-radius: 0.3rem;
+  color: var(--color-ink);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.wiki-chip:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+/* ── audio-synced transcript controls + prev/next episode nav ─────────────── */
+.transcript-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.transcript-search {
+  flex: 1;
+  max-width: 22rem;
+  padding: 0.4rem 0.65rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-rule);
+  border-radius: 0.3rem;
+  color: var(--color-ink);
+  font-family: var(--font-mono), monospace;
+  font-size: 0.78rem;
+}
+.transcript-search:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.transcript-match-count {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  color: var(--color-ink-dim);
+}
+.transcript-line {
+  padding-left: 0.6rem;
+  border-left: 2px solid transparent;
+}
+.transcript-line.is-active {
+  border-left-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-panel) 65%, transparent);
+  border-radius: 0 0.25rem 0.25rem 0;
+  padding-top: 0.15rem;
+  padding-bottom: 0.15rem;
+}
+.transcript-ts {
+  display: inline-block;
+  margin-right: 0.45rem;
+  padding: 0.02rem 0.3rem;
+  background: none;
+  border: 1px solid var(--color-rule);
+  border-radius: 0.2rem;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.66rem;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+  vertical-align: baseline;
+}
+.transcript-ts:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.ep-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-rule);
+}
+.ep-nav-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.85rem 1rem;
+  background: var(--color-panel);
+  border: 1px solid var(--color-rule);
+  border-radius: 0.45rem;
+  color: var(--color-ink);
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+.ep-nav-link:hover {
+  border-color: var(--color-accent);
+  text-decoration: none;
+}
+.ep-nav-link.is-next {
+  text-align: right;
+}
+.ep-nav-kicker {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-ink-dim);
+}
+.ep-nav-title {
+  font-family: var(--font-display), serif;
+  font-size: 1.05rem;
+  line-height: 1.2;
+}
+@media (max-width: 34rem) {
+  .ep-nav {
+    grid-template-columns: 1fr;
+  }
+}
