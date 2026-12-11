@@ -226,6 +226,29 @@ def test_editor_falls_back_to_rlm_draft_on_double_validation_failure(workspace_e
     assert ws.file("People/Warden").read_text(encoding="utf-8") == draft
 
 
+def test_editor_falls_back_on_litellm_api_error(workspace_env) -> None:
+    import litellm
+
+    ws, _, _ = workspace_env
+    draft = "---\ntags: []\ndate: 2025-08-28T00:00:00-04:00\n---\n\nDraft text.\n"
+    ws.write("People/Warden", draft)
+
+    class FailingLM(MeteredDummyLM):
+        def forward(self, prompt=None, messages=None, **kwargs):
+            raise litellm.exceptions.APIError(
+                status_code=402,
+                message="402 in_flight_budget_exhausted",
+                llm_provider="openrouter",
+                model="openrouter/google/gemini-4-neon",
+            )
+
+    lm = FailingLM([], role="editor")
+    report = polish_touched_pages(ws, editor_lm=lm, validator=_marker_validator, max_workers=1)
+    assert report.edited == []
+    assert "APIError" in report.fallback["People/Warden"]
+    assert ws.file("People/Warden").read_text(encoding="utf-8") == draft
+
+
 def test_editor_allows_existing_baseline_dashes_to_remain(workspace_env) -> None:
     ws, _, _ = workspace_env
     # Baseline Geography/Hallia/index already has one ` -- `.

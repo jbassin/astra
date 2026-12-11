@@ -28,7 +28,7 @@ from pathlib import Path
 
 import dspy
 from dspy.utils.exceptions import AdapterParseError
-from litellm.exceptions import OpenAIError
+from openai import OpenAIError
 
 from .telemetry import log
 from .tools import _DASH_PUNCT, _FRONTMATTER, _prose_body
@@ -37,7 +37,9 @@ from .workspace import PAGE_SUFFIX, Workspace
 
 _FENCE = re.compile(r"\A```[a-zA-Z0-9_-]*\n(.*?)\n```\s*\Z", re.S)
 _DIRECTIVE_NAME = re.compile(r"^@([a-zA-Z0-9_-]+)\b", re.M)
-_MAX_WORKERS = 4
+# Run sequentially: OpenRouter reserves max_tokens * output_price per in-flight call,
+# so concurrent Neon requests can trip 402 in_flight_budget_exhausted.
+_MAX_WORKERS = 1
 
 
 class EditWikiPage(dspy.Signature):
