@@ -69,6 +69,11 @@ LmFactory = Callable[[str, str], Any]
 InterpreterFactory = Callable[[], Any]
 
 
+#: Single-page editorial edits need far less than the RLM's 64k cap, and OpenRouter
+#: reserves ``max_tokens * output_price`` of in-flight credit per call.
+EDITOR_MAX_TOKENS = 8192
+
+
 def default_lm_factory(cfg: HeartwoodConfig) -> LmFactory:
     """The production factory: OpenRouter key into env, then a ``MeteredLM`` per role
     via ``astra_llm.make_dspy_lm`` (``cache=False`` — reruns must be real calls)."""
@@ -79,8 +84,9 @@ def default_lm_factory(cfg: HeartwoodConfig) -> LmFactory:
     ensure_openrouter_env()
 
     def factory(model: str, role: str) -> Any:
+        max_tokens = min(cfg.max_tokens, EDITOR_MAX_TOKENS) if role == "editor" else cfg.max_tokens
         return make_dspy_lm(
-            model, max_tokens=cfg.max_tokens, lm_class=MeteredLM, cache=False, role=role
+            model, max_tokens=max_tokens, lm_class=MeteredLM, cache=False, role=role
         )
 
     return factory
