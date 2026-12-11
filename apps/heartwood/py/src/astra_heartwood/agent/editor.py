@@ -73,6 +73,9 @@ class EditWikiPage(dspy.Signature):
     - Keep every lasting canon fact, major relationship, origin, goal, and current state
       from `draft_body` (especially anything new compared to `baseline_body`). Never invent
       facts not in `draft_body` or `baseline_body`.
+    - Setting glossary: in Færrin, a **Divine Raiment** (`raiment`) is an aura or halo of
+      divine light, never physical clothing, robes, a cloak, a garment, or fabric. Always
+      keep the word "raiment" accurately instead of paraphrasing it as clothing.
     - Never mention sessions, campaigns, or game mechanics (resistances, HP, AC, levels,
       conditions as rules terms, dice, shop prices).
     - Length targets:

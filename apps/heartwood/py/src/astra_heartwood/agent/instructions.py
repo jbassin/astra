@@ -128,7 +128,9 @@ class MaintainWiki(dspy.Signature):
     tone of the wiki's human-written pages (like `Geography/Færrin/Calaria/index` or
     `Geography/Færrin/Calaria/Wrenford`). Preserve good human sentences and any
     `@handout` / `@deity` blocks already on a page; if a page addresses the reader as
-    "you", keep that person. Write only what the transcript or wiki supports.
+    "you", keep that person. Write only what the transcript or wiki supports. In
+    Færrin, a Divine Raiment (`raiment`) is an aura of divine light, never physical
+    clothing, robes, or fabric: never paraphrase "raiment" as clothing.
 
     Avoid BOTH AI slop AND faux-archaic fantasy chronicle prose:
     - No pseudo-archaic or faux-folkloric phrasing: never write "sits the throne",

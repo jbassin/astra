@@ -1,9 +1,20 @@
 # Now
 
-Updated 2026-11-30.
+Updated 2026-12-10.
 
 ## In flight
 
+- **heartwood pairs its Flash RLM with a Gemini 4 Neon editorial pass, and the wiki got a full
+  editorial sweep (2026-12-10, #261).** `heartwood.editor-model` is
+  `openrouter/google/gemini-4-neon` (empty `""` disables it): after the DeepSeek RLM finishes,
+  `editor.py` edits only created/updated pages for modern English voice, no em-dashes/` -- `,
+  editorial triage, and `##` sections on long pages, while preserving frontmatter, directives,
+  and valid links (retrying once on failure, falling back to the RLM draft if rejected twice).
+  `write_page` also reports non-blocking dash/length/section `style notes`, and `instructions.py`
+  and `consolidate.md` reflect the same rules. All 497 Heartwood-written and hybrid wiki pages
+  were swept in a private clone (125,595 → 98,873 words, -21.3%, 176 human/protected pages
+  untouched, 48-page independent review with 30 fixes applied, 673 pages clean) and published in
+  `astra-data` `e5bc04c`.
 - **mouthpiece writes recaps on Gemini 4 Neon with a prompt tuned for it (2026-12-01).**
   `mouthpiece.script-model` is `openrouter/google/gemini-4-neon` (#255); Pass B, clean and
   enrich stay on GLM 5.3. Josh and Claude tuned the prompt over seven test scripts of 2026-12-1
