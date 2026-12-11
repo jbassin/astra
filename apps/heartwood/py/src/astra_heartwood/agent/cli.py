@@ -93,14 +93,16 @@ def _fmt_cost(cost: float | None) -> str:
 def format_summary(result: RunResult) -> str:
     s = result.summary
     main, sub = s["main"], s["sub"]
+    editor = s.get("editor") or {}
     counts = s["counts"]
+    editor_part = f", editor {editor['calls']}" if editor.get("calls") else ""
     lines = [
         f"heartwood {s['date']} ({s['campaign']}): {result.status}"
         + (f" — {result.error}" if result.error else ""),
         f"  iterations {s['iterations']}/{s['max_iterations']}"
         f" (parse errors absorbed: {s['parse_errors']})",
-        f"  LM calls: main {main['calls']}, sub {sub['calls']}; tokens {s['tokens']:,};"
-        f" cost {_fmt_cost(s['cost_usd'])}",
+        f"  LM calls: main {main['calls']}, sub {sub['calls']}{editor_part};"
+        f" tokens {s['tokens']:,}; cost {_fmt_cost(s['cost_usd'])}",
         "  changes: " + ", ".join(f"{k} {'?' if v is None else v}" for k, v in counts.items()),
         f"  run dir: {result.run_dir}",
     ]
@@ -116,7 +118,13 @@ def _err(msg: str) -> None:
 # ── subcommands ────────────────────────────────────────────────────────────
 def _cmd_run(args: argparse.Namespace) -> int:
     overrides = {
-        k: v for k, v in (("model", args.model), ("sub_model", args.sub_model)) if v is not None
+        k: v
+        for k, v in (
+            ("model", args.model),
+            ("sub_model", args.sub_model),
+            ("editor_model", args.editor_model),
+        )
+        if v is not None
     }
     # A per-run copy: summary.json, the run span and the ledger record what actually ran.
     config = load_config().heartwood.model_copy(update=overrides) if overrides else None
@@ -240,6 +248,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--dry-run", action="store_true", help="record the run as a dry run")
     run.add_argument("--model", default=None, help="override heartwood.model for this run")
     run.add_argument("--sub-model", default=None, help="override heartwood.sub-model for this run")
+    run.add_argument(
+        "--editor-model",
+        default=None,
+        help="override heartwood.editor-model for this run (pass '' to disable)",
+    )
     run.set_defaults(func=_cmd_run)
 
     sessions = sub.add_parser("sessions", help="pending sessions (ledger-skipped), oldest first")

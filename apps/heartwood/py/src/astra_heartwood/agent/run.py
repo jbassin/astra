@@ -41,6 +41,7 @@ from astra_linguist.chronicle import TRANSCRIPT_DIR
 
 # Sandbox helpers live in astra_llm.rlm; re-exported for callers and the
 # `heartwood-sandbox-warm` recipe, which imports them from here.
+from astra_llm.rlm import LmMeter
 from astra_llm.rlm import deno_available as deno_available
 from astra_llm.rlm import make_interpreter as make_interpreter
 from astra_llm.rlm import prepare_sandbox_env as prepare_sandbox_env
@@ -52,6 +53,7 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
 from .campaigns import campaign_context, stamp_campaign
+from .editor import EditorReport, polish_touched_pages
 from .instructions import MaintainWiki
 from .rlm import HeartwoodRLM, MeteringMixin
 from .sessions import astra_session
@@ -133,6 +135,23 @@ def _stamp(ws: Workspace, campaign: str, errors: list[str]) -> None:
         errors.append(f"campaigns: {exc}")
 
 
+def _build_lms(
+    cfg: HeartwoodConfig, factory: LmFactory, parent: RunParent
+) -> tuple[MeteringMixin, MeteringMixin, MeteringMixin | None]:
+    main_lm = factory(cfg.model, "main")
+    sub_lm = factory(cfg.sub_model, "sub")
+    editor_lm = factory(cfg.editor_model, "editor") if cfg.editor_model else None
+    if main_lm is sub_lm:
+        raise ValueError("lm_factory must return distinct main and sub LM instances")
+    for lm in (main_lm, sub_lm, editor_lm):
+        if lm is None:
+            continue
+        if not isinstance(lm, MeteringMixin):
+            raise TypeError(f"lm_factory must return metered LMs (got {type(lm).__name__})")
+        lm.parent = parent
+    return main_lm, sub_lm, editor_lm
+
+
 # ── the run ────────────────────────────────────────────────────────────────
 def run_session(
     date: str,
@@ -175,14 +194,7 @@ def run_session(
     tools = [instrument_tool(fn, parent) for fn in impl.tools()]
 
     factory = lm_factory if lm_factory is not None else default_lm_factory(cfg)
-    main_lm = factory(cfg.model, "main")
-    sub_lm = factory(cfg.sub_model, "sub")
-    if main_lm is sub_lm:
-        raise ValueError("lm_factory must return distinct main and sub LM instances")
-    for lm in (main_lm, sub_lm):
-        if not isinstance(lm, MeteringMixin):
-            raise TypeError(f"lm_factory must return metered LMs (got {type(lm).__name__})")
-        lm.parent = parent
+    main_lm, sub_lm, editor_lm = _build_lms(cfg, factory, parent)
 
     # A caller-supplied interpreter is left running by RLM (rlm.py:401-403); we own it.
     interpreter = (interpreter_factory or make_interpreter)()
@@ -208,6 +220,7 @@ def run_session(
         span.set_attribute("heartwood.campaign", impl.campaign)
         span.set_attribute("heartwood.model", cfg.model)
         span.set_attribute("heartwood.sub_model", cfg.sub_model)
+        span.set_attribute("heartwood.editor_model", cfg.editor_model)
         span.set_attribute("heartwood.run_id", ws.run_dir.name)
         span.set_attribute("heartwood.dry_run", dry_run)
 
@@ -241,6 +254,10 @@ def run_session(
             else rlm.trajectory()
         )
 
+        editor_report = EditorReport()
+        if status == "ok" and editor_lm is not None:
+            editor_report = polish_touched_pages(ws, editor_lm=editor_lm, validator=validator)
+
         artifacts: dict[str, Path] = {"ops": ws.journal_path}
         artifacts["trajectory"] = _write_json(
             ws.run_dir / "trajectory.json",
@@ -265,14 +282,20 @@ def run_session(
             artifact_errors.append(f"diff: {exc}")
 
         main_m, sub_m = main_lm.meter.snapshot(), sub_lm.meter.snapshot()
-        cost = _combined_cost([main_m, sub_m])
+        editor_m = (
+            editor_lm.meter.snapshot()
+            if editor_lm is not None
+            else LmMeter(role="editor").snapshot()
+        )
+        active_meters = [main_m, sub_m] + ([editor_m] if editor_m["calls"] > 0 else [])
+        cost = _combined_cost(active_meters)
         counts = {
             "created": len(cs.created) if cs else None,
             "updated": len(cs.updated) if cs else None,
             "moved": len(cs.moved) if cs else None,
             "deleted": len(cs.deleted) if cs else None,
         }
-        tokens = sum(m["prompt_tokens"] + m["completion_tokens"] for m in (main_m, sub_m))
+        tokens = sum(m["prompt_tokens"] + m["completion_tokens"] for m in (main_m, sub_m, editor_m))
         err_text = f"{type(error).__name__}: {error}" if error is not None else None
         summary = {
             "status": status,
@@ -282,12 +305,15 @@ def run_session(
             "dry_run": dry_run,
             "model": cfg.model,
             "sub_model": cfg.sub_model,
+            "editor_model": cfg.editor_model,
             "iterations": rlm.iterations,
             "max_iterations": cfg.max_iterations,
             "hit_cap": rlm.hit_cap,
             "parse_errors": rlm.parse_errors,
             "main": main_m,
             "sub": sub_m,
+            "editor": editor_m,
+            "editor_report": editor_report.to_dict(),
             "tokens": tokens,
             "cost_usd": cost,
             "counts": counts,
@@ -303,6 +329,7 @@ def run_session(
         span.set_attribute("heartwood.iterations", rlm.iterations)
         span.set_attribute("heartwood.main_calls", main_m["calls"])
         span.set_attribute("heartwood.sub_calls", sub_m["calls"])
+        span.set_attribute("heartwood.editor_calls", editor_m["calls"])
         span.set_attribute("heartwood.tokens", tokens)
         span.set_attribute("heartwood.cost_usd", cost if cost is not None else "unknown")
         for op, n in counts.items():

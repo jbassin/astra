@@ -225,11 +225,14 @@ class HarrowConfig(_Base):
 class HeartwoodConfig(_Base):
     # The heartwood wiki-maintainer agent — a host-run dspy.RLM. model
     # drives the main loop, sub_model serves llm_query/llm_query_batched (two distinct
-    # LM instances even when equal). max_iterations bounds main-LM calls, max_llm_calls
-    # sub-LM calls; max_tokens is per call (reasoning shares it). backfill_budget_usd
-    # is the cumulative ceiling `just heartwood-backfill` enforces from the run ledger.
+    # LM instances even when equal), and editor_model (empty = disabled) runs a
+    # post-RLM editorial pass over touched pages. max_iterations bounds main-LM calls,
+    # max_llm_calls sub-LM calls; max_tokens is per call (reasoning shares it).
+    # backfill_budget_usd is the cumulative ceiling `just heartwood-backfill` enforces
+    # from the run ledger.
     model: str
     sub_model: str
+    editor_model: str = ""
     max_iterations: int
     max_llm_calls: int
     max_tokens: int
