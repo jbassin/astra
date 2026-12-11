@@ -250,7 +250,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
         env:
           POSTGRES_PASSWORD: test
         ports:
@@ -303,7 +303,7 @@ jobs:
     if: needs.changes.outputs.codex == 'true'
     runs-on: ubuntu-latest
     container:
-      image: node:24-slim
+      image: node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
     env:
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     steps:
