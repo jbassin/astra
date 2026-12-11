@@ -42,8 +42,63 @@ PROTECTED_PAGES = frozenset({"Timeline"})
 
 _FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)^---[ \t]*$\n?", re.S | re.M)
 _DATE_LINE = re.compile(r"^date:[ \t]*(.*?)[ \t]*$", re.M)
+_DIRECTIVE_BLOCK = re.compile(r"^@[a-zA-Z0-9_-]+[^\n]*\n(?:\|[^\n]*\n)*\{.*?\n\}", re.S | re.M)
+_HEADING_H2 = re.compile(r"^##\s+\S", re.M)
+_DASH_PUNCT = re.compile(r"—| -- ")
+#: Soft word budgets used by ``write_page`` style notes (non-blocking).
+PERSON_WORD_LIMIT = 300
+PAGE_WORD_LIMIT = 500
+UNSECTIONED_WORD_LIMIT = 300
 #: Naive corpus dates are read in the campaign's zone (matches ``iso_date``'s -04:00).
 _DEFAULT_OFFSET = datetime.fromisoformat("2000-01-01T00:00:00-04:00").tzinfo
+
+
+def _prose_body(text: str) -> str:
+    """Page body with YAML frontmatter and ``@directive { ... }`` blocks stripped."""
+    body = _FRONTMATTER.sub("", text, count=1)
+    return _DIRECTIVE_BLOCK.sub("", body)
+
+
+def _is_person_page(key: str) -> bool:
+    parts = key.split("/")
+    return parts[0] == "People" or "People" in parts[:-1]
+
+
+def style_warnings(key: str, old: str | None, candidate: str) -> list[str]:
+    """Non-blocking style and length notes reported back to the agent by ``write_page``."""
+    warnings: list[str] = []
+    body = _prose_body(candidate)
+    old_body = _prose_body(old) if old is not None else ""
+
+    new_dashes = len(_DASH_PUNCT.findall(body))
+    old_dashes = len(_DASH_PUNCT.findall(old_body))
+    if new_dashes > old_dashes:
+        added = new_dashes - old_dashes
+        warnings.append(
+            f"added {added} em-dash/' -- ' punctuation mark{'s' if added != 1 else ''}; "
+            "use commas, periods, colons, or parentheses instead"
+        )
+
+    words = len(body.split())
+    is_person = _is_person_page(key)
+    is_bestiary = key.startswith("Bestiary/")
+    if is_person and words > PERSON_WORD_LIMIT:
+        warnings.append(
+            f"person page is {words} words (target <= {PERSON_WORD_LIMIT}); "
+            "cut scene trivia and redundant details"
+        )
+    elif not is_person and not is_bestiary and words > PAGE_WORD_LIMIT:
+        warnings.append(
+            f"page is {words} words (target <= {PAGE_WORD_LIMIT}); "
+            "trim low-value details and link out to child/sibling pages"
+        )
+
+    if not is_person and words > UNSECTIONED_WORD_LIMIT and not _HEADING_H2.search(body):
+        warnings.append(
+            f"page is {words} words with no `##` headings; break long pages into clear sections"
+        )
+
+    return warnings
 
 
 def _parse_date(value: str) -> datetime | None:
@@ -264,12 +319,13 @@ class HeartwoodTools(SessionToolsMixin):
     def write_page(self, path: str, text: str) -> str:
         """Create or replace page `path` with vellum `text` (parent folders are created; the
         frontmatter fields `date` and `campaigns` are set for you). Returns 'created <path>'
-        or 'updated <path>'; when some of the page's links match no page, a second line
-        follows: 'unresolved links: [[X]] (did you mean [[Y|X]]?), [[Z]]'. The page is
-        written either way; rewrite it to fix those links. Returns 'rejected: <validator
-        report>' when the text fails validation (nothing written; fix and retry). Raises
-        ValueError on a bad path, a read-only page (Timeline), a new page at the wiki root,
-        or a new page beside or under another page of the same name."""
+        or 'updated <path>'; when some of the page's links match no page, a line follows:
+        'unresolved links: [[X]] (did you mean [[Y|X]]?), [[Z]]'; when style or length checks
+        fire, a line follows: 'style notes: ...'. The page is written either way; rewrite it
+        to fix unresolved links or style notes. Returns 'rejected: <validator report>' when
+        the text fails validation (nothing written; fix and retry). Raises ValueError on a
+        bad path, a read-only page (Timeline), a new page at the wiki root, or a new page
+        beside or under another page of the same name."""
         key = check_path_key(path)
         self._check_writable(key)
         file = self.ws.file(key)
@@ -296,6 +352,9 @@ class HeartwoodTools(SessionToolsMixin):
         unresolved = self.unresolved_links(key)
         if unresolved:
             result += "\nunresolved links: " + ", ".join(unresolved)
+        notes = style_warnings(key, old, candidate)
+        if notes:
+            result += "\nstyle notes: " + "; ".join(notes)
         return result
 
     def move_page(self, src: str, dst: str) -> dict[str, Any]:

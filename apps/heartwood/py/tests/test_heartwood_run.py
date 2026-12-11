@@ -133,7 +133,7 @@ def cfg(**kw: Any) -> HeartwoodConfig:
     """The real heartwood block with dummy models (config.kdl holds every value)."""
     base = load_config().heartwood.model_dump()
     return HeartwoodConfig.model_validate(
-        {**base, "model": "dummy/main", "sub_model": "dummy/sub", **kw}
+        {**base, "model": "dummy/main", "sub_model": "dummy/sub", "editor_model": "", **kw}
     )
 
 

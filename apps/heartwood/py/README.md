@@ -4,8 +4,9 @@ heartwood runs one dspy.RLM agent per Astra-world session: a session of a campai
 `world` is listed in `astra-worlds` in `being.kdl` (faerrin, althane, ushas, urth). The agent reads
 the session transcript, browses the wiki and earlier transcripts through host-side tools, edits
 the akasha wiki in a staging copy, and publishes with no human review. Models come from
-`heartwood.model` and `heartwood.sub-model` (DeepSeek V4.1 Flash via OpenRouter; about $0.30
-to $0.65 per session).
+`heartwood.model` and `heartwood.sub-model` (DeepSeek V4.1 Flash via OpenRouter for the RLM
+loop; about $0.30 to $0.65 per session) plus `heartwood.editor-model` (Gemini 4 Neon via
+OpenRouter for a post-RLM editorial pass over touched pages; set to `""` to disable).
 
 The agent runs on the host, not in Dagster: `write_page` calls node (the vellum validator) and
 the publish step calls git, and the Dagster image has neither. The flow:

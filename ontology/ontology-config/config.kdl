@@ -260,6 +260,9 @@ heartwood {
     // run builds two distinct LM instances even when the ids match (role = instance).
     model "openrouter/deepseek/deepseek-v4.1-flash"      // main RLM loop
     sub-model "openrouter/deepseek/deepseek-v4.1-flash"  // llm_query / llm_query_batched
+    // Post-RLM editorial pass over touched pages (voice, length, trivia pruning).
+    // Empty "" disables the pass. Same writer model as mouthpiece.script-model.
+    editor-model "openrouter/google/gemini-4-neon"
     max-iterations 60      // bounds MAIN-LM calls (≤ max-iterations + 1 forced extract)
     max-llm-calls 100      // bounds SUB-LM calls only
     max-tokens 64000       // per LM call; reasoning tokens share it (GLM lesson)
