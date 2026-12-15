@@ -34,11 +34,12 @@ as ``/data/Data/modules/ik-arms/``), which has no Manifest URL.
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 
 from .backfill import UNIT as BACKFILL_UNIT
 from .backfill import heartwood_dir
-from .context import Ctx, Fail, deploy
+from .context import Ctx, Fail, Runner, deploy
 
 #: Printed after a group installs (what the old install recipes printed).
 NOTES = {
@@ -190,11 +191,44 @@ def arms_module_install(ctx: Ctx) -> int:
     )
 
 
+def _resolve_foundry_container(ctx: Ctx) -> str:
+    env = os.environ.get("FOUNDRY_CONTAINER")
+    if env:
+        return env
+    if type(ctx.runner) is Runner:
+        try:
+            proc = subprocess.run(
+                [
+                    "docker",
+                    "ps",
+                    "-q",
+                    "--filter",
+                    "status=running",
+                    "--filter",
+                    "label=astra.service=foundry_faerrin",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            cid = (
+                proc.stdout.strip().splitlines()[0]
+                if proc.returncode == 0 and proc.stdout.strip()
+                else ""
+            )
+            if cid:
+                return cid
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return DEFAULT_FOUNDRY_CONTAINER
+
+
 def _foundry_module_install(ctx: Ctx, command: str, package: str, part: str, module_id: str) -> int:
     """Build pnpm ``package`` (``apps/portal/<part>``) and drop its module.json and dist/main.js
     into ``Data/modules/<module_id>`` in the Foundry container."""
     ctx.check(["pnpm", "--filter", package, "build"])
-    container = os.environ.get("FOUNDRY_CONTAINER") or DEFAULT_FOUNDRY_CONTAINER
+    container = _resolve_foundry_container(ctx)
     dest = f"{FOUNDRY_MODULES}/{module_id}"
     module = ctx.repo_root / "apps" / "portal" / part
     for name in ("module.json", "dist/main.js"):

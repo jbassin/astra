@@ -115,8 +115,26 @@ LOCK_TIMEOUT="${DEPLOY_LOCK_TIMEOUT:-1800}"
 export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
 
 HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-180}"
+# Runtime: `nomad` on production saffron when /ruby/data/infra/jobs/astra exists, `compose`
+# elsewhere (and in tests). Override explicitly with ASTRA_DEPLOY_RUNTIME=nomad|compose.
+NOMAD_JOBS_DIR="${ASTRA_NOMAD_JOBS_DIR:-/ruby/data/infra/jobs/astra}"
+NOMAD_ENV_FILE="${ASTRA_NOMAD_ENV_FILE:-/ruby/data/infra/bootstrap/.bootstrap-secrets/env.sh}"
+NOMAD_REGISTRY="${ASTRA_NOMAD_REGISTRY:-127.0.0.1:5000/astra}"
+if [ -z "${ASTRA_DEPLOY_RUNTIME:-}" ]; then
+  if [ "$DEPLOY_ROOT" = "/ruby/data/astra-deploy" ] && [ -d "$NOMAD_JOBS_DIR" ] && command -v nomad >/dev/null 2>&1; then
+    ASTRA_DEPLOY_RUNTIME=nomad
+  else
+    ASTRA_DEPLOY_RUNTIME=compose
+  fi
+fi
 # The Dagster webserver's GraphQL API, for the in-flight run check (step 1b).
-DAGSTER_GRAPHQL_URL="${DAGSTER_GRAPHQL_URL:-http://localhost:10350/graphql}"
+if [ -z "${DAGSTER_GRAPHQL_URL:-}" ]; then
+  if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
+    DAGSTER_GRAPHQL_URL="https://dagster.iridi.cc/graphql"
+  else
+    DAGSTER_GRAPHQL_URL="http://localhost:10350/graphql"
+  fi
+fi
 # The docker CLI the check falls back to (the tests point it at a fake).
 GUARD_DOCKER="${ASTRA_GUARD_DOCKER:-docker}"
 TOOLING_LOCK_TIMEOUT="${HOST_TOOLING_LOCK_TIMEOUT:-600}"
@@ -442,11 +460,58 @@ elif [ "$dagster_in_scope" = 1 ]; then
   log "--force: not checking for in-flight Dagster runs"
 fi
 
+# --- Nomad runtime helpers ----------------------------------------------------------------
+
+load_nomad_env() {
+  if [ -z "${NOMAD_TOKEN:-}" ] && [ -r "$NOMAD_ENV_FILE" ]; then
+    # shellcheck disable=SC1090
+    source "$NOMAD_ENV_FILE"
+  fi
+  export NOMAD_ADDR="${NOMAD_ADDR:-http://127.0.0.1:4646}"
+  [ -n "${NOMAD_TOKEN:-}" ] || die 6 "NOMAD_TOKEN is unset and $NOMAD_ENV_FILE is unreadable"
+}
+
+# Map a compose service name to its Nomad job file basename (without .nomad.hcl).
+nomad_job_for_service() {
+  case "$1" in
+    dagster-code | dagster-daemon | dagster-webserver | dagster-postgres) printf 'dagster' ;;
+    weal-bot | weal-postgres) printf 'weal' ;;
+    orator-backend | orator-postgres) printf 'orator' ;;
+    node-exporter | smart-exporter) printf 'host-exporters' ;;
+    signoz | clickhouse | zookeeper-1 | otel-collector | init-clickhouse | signoz-telemetrystore-migrator) printf 'signoz' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# Map a compose service name to its local built image suffix (<suffix> in astra-<suffix>:local),
+# or empty for upstream/non-built services.
+nomad_image_for_service() {
+  case "$1" in
+    dagster-code | dagster-daemon | dagster-webserver) printf 'dagster' ;;
+    weal-bot | strider | akasha-frontend | codex | mouthpiece-frontend | orator-backend | harrow | portal | portal-headless | builder | smart-exporter)
+      printf '%s' "$1"
+      ;;
+    *) printf '' ;;
+  esac
+}
+
 # --- restart mode: no fetch, no build -----------------------------------------------------
 
 if [ "$mode" = restart ]; then
   sha="$(dgit rev-parse HEAD)"
-  log "restarting ${services[*]} (deploy checkout at ${sha:0:12})"
+  log "restarting ${services[*]} (deploy checkout at ${sha:0:12}, runtime=$ASTRA_DEPLOY_RUNTIME)"
+  if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
+    load_nomad_env
+    declare -A seen_jobs=()
+    for s in "${services[@]}"; do
+      job="$(nomad_job_for_service "$s")"
+      [ -z "${seen_jobs[$job]:-}" ] || continue
+      seen_jobs[$job]=1
+      nomad job restart -namespace=astra "$job" || die 7 "nomad job restart failed for $job"
+    done
+    log "restarted ${services[*]} via Nomad"
+    exit 0
+  fi
   docker compose -f "$COMPOSE_FILE" restart "${services[@]}" || die 7 "docker compose restart failed"
   if ! "$WAIT_HEALTHY" --timeout "$HEALTH_TIMEOUT" -- -f "$COMPOSE_FILE" -- "${services[@]}"; then
     result=unhealthy
@@ -532,14 +597,22 @@ export ASTRA_REVISION ASTRA_REVISION_DATE
 compose=(docker compose -f "$COMPOSE_FILE" up -d --build "${services[@]}")
 
 if [ "$mode" = dry-run ]; then
-  log "dry run — target ${sha} ($(dgit log -1 --format=%s "$sha"))"
+  log "dry run — target ${sha} ($(dgit log -1 --format=%s "$sha")) (runtime=$ASTRA_DEPLOY_RUNTIME)"
   log "would: git -C $DEPLOY_ROOT checkout -q --detach $sha"
-  log "would: decrypt $SECRETS_FILE with $SOPS_AGE_KEY_FILE and export each key UPPER_CASED"
+  if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
+    log "would: load Nomad admin token from $NOMAD_ENV_FILE (runtime secrets via OpenBao)"
+  else
+    log "would: decrypt $SECRETS_FILE with $SOPS_AGE_KEY_FILE and export each key UPPER_CASED"
+  fi
   log "would: sync the host tooling in $DEPLOY_ROOT (uv sync --frozen; pnpm install --frozen-lockfile --filter @astra/vellum-lang)"
   log "would: create the data root dirs under $DATA_ROOT"
   log "would: export $CONTENT_REPO HEAD as the astra-data build context (if building a frontend that bakes it)"
-  log "would: ASTRA_REVISION=$sha ASTRA_REVISION_DATE=$ASTRA_REVISION_DATE ${compose[*]}"
-  log "would: wait up to ${HEALTH_TIMEOUT}s for the containers to be healthy (wait-healthy.sh)"
+  if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
+    log "would: ASTRA_REVISION=$sha docker compose -f $COMPOSE_FILE build ${services[*]:-<all>} -> push to $NOMAD_REGISTRY -> nomad job run ($NOMAD_JOBS_DIR)"
+  else
+    log "would: ASTRA_REVISION=$sha ASTRA_REVISION_DATE=$ASTRA_REVISION_DATE ${compose[*]}"
+    log "would: wait up to ${HEALTH_TIMEOUT}s for the containers to be healthy (wait-healthy.sh)"
+  fi
   exit 0
 fi
 
@@ -555,15 +628,20 @@ release_tooling_lock
 
 # --- 4. secrets ---------------------------------------------------------------------------
 
-[ -r "$SOPS_AGE_KEY_FILE" ] || die 6 "age key $SOPS_AGE_KEY_FILE is missing or unreadable"
-# Decrypt once; the secrets live only in this process's environment. compose scopes each
-# container to the keys its `environment:` block references.
-secrets="$(sops -d --output-type dotenv "$SECRETS_FILE")" || die 6 "sops could not decrypt $SECRETS_FILE"
-while IFS='=' read -r k v; do
-  [ -n "$k" ] || continue
-  export "${k^^}=$v"
-done <<<"$secrets"
-unset secrets
+if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
+  # OpenBao injects runtime secrets into Nomad allocations via Workload Identity.
+  load_nomad_env
+else
+  [ -r "$SOPS_AGE_KEY_FILE" ] || die 6 "age key $SOPS_AGE_KEY_FILE is missing or unreadable"
+  # Decrypt once; the secrets live only in this process's environment. compose scopes each
+  # container to the keys its `environment:` block references.
+  secrets="$(sops -d --output-type dotenv "$SECRETS_FILE")" || die 6 "sops could not decrypt $SECRETS_FILE"
+  while IFS='=' read -r k v; do
+    [ -n "$k" ] || continue
+    export "${k^^}=$v"
+  done <<<"$secrets"
+  unset secrets
+fi
 # The Docker socket's group, which dagster-daemon joins (compose group_add) to launch and
 # stop the run containers.
 DOCKER_GID="$(stat -c %g /var/run/docker.sock)" || die 7 "no Docker socket at /var/run/docker.sock"
@@ -595,6 +673,60 @@ if [ "$needs_data" = 1 ]; then
     data_unpushed=null
     log "WARNING: could not compare $CONTENT_REPO with its origin/main (no remote-tracking branch?)"
   fi
+fi
+
+if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
+  short_sha="${sha:0:8}"
+  if [ "${#services[@]}" -eq 0 ]; then
+    target_services=(dagster-code weal-bot strider akasha-frontend codex mouthpiece-frontend orator-backend harrow portal portal-headless builder smart-exporter)
+  else
+    target_services=("${services[@]}")
+  fi
+
+  # Build images via compose (preserving node.Dockerfile / ASTRA_DATA_CONTEXT build args)
+  build_services=()
+  for s in "${target_services[@]}"; do
+    [ -n "$(nomad_image_for_service "$s")" ] && build_services+=("$s")
+  done
+  if [ "${#build_services[@]}" -gt 0 ]; then
+    log "ASTRA_REVISION=${sha:0:12} docker compose build ${build_services[*]}"
+    docker compose -f "$COMPOSE_FILE" build "${build_services[@]}" || die 7 "docker compose build failed"
+  fi
+
+  # Tag, push to local registry, and deploy each target Nomad job
+  declare -A pushed_imgs=()
+  declare -A ran_jobs=()
+  for s in "${target_services[@]}"; do
+    img="$(nomad_image_for_service "$s")"
+    job="$(nomad_job_for_service "$s")"
+    tag="$short_sha"
+    if [ -n "$data_sha" ] && { [ "$s" = akasha-frontend ] || [ "$s" = mouthpiece-frontend ]; }; then
+      tag="${short_sha}-${data_sha:0:8}"
+    fi
+    if [ -n "$img" ] && [ -z "${pushed_imgs[$img:$tag]:-}" ]; then
+      pushed_imgs[$img:$tag]=1
+      log "pushing ${NOMAD_REGISTRY}/${img}:${tag}"
+      docker tag "astra-${img}:local" "${NOMAD_REGISTRY}/${img}:${tag}" || die 7 "docker tag failed for $img"
+      docker push -q "${NOMAD_REGISTRY}/${img}:${tag}" || die 7 "docker push failed for $img"
+    fi
+    if [ -z "${ran_jobs[$job]:-}" ]; then
+      ran_jobs[$job]=1
+      job_file="${NOMAD_JOBS_DIR}/${job}.nomad.hcl"
+      [ -f "$job_file" ] || die 7 "missing Nomad job file: $job_file"
+      if grep -q '^variable "image_tag"' "$job_file"; then
+        log "nomad job run -var=image_tag=${tag} ${job_file}"
+        nomad job run -var="image_tag=${tag}" "$job_file" || { result=unhealthy; die 10 "nomad deploy failed for $job"; }
+      else
+        log "nomad job run ${job_file}"
+        nomad job run "$job_file" || { result=unhealthy; die 10 "nomad deploy failed for $job"; }
+      fi
+    fi
+  done
+
+  mkdir -p "$STATE_DIR/live"
+  for s in "${target_services[@]}"; do printf '%s\n' "$sha" >"$STATE_DIR/live/$s"; done
+  log "deployed ${sha:0:12} via Nomad — ${services[*]:-whole stack}"
+  exit 0
 fi
 
 log "ASTRA_REVISION=${sha:0:12} ${compose[*]}"
