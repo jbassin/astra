@@ -214,15 +214,30 @@ take_lock() {
 
 pg_service() { local s="${1#astra-}"; printf '%s' "${s%-postgres}"; }
 
+# Resolve a logical container name (e.g. astra-dagster-postgres, signoz) to the live Docker
+# container ID or name. Checks direct container name first (Docker Compose / scratch stacks),
+# then falls back to the Nomad container carrying label astra.service=<name without astra->.
+resolve_container() {
+  local want="$1" svc id
+  if [ "$(docker inspect -f '{{.State.Running}}' "$want" 2>/dev/null || true)" = true ]; then
+    printf '%s' "$want"
+    return 0
+  fi
+  svc="${want#astra-}"
+  id="$(docker ps -q --filter status=running --filter "label=astra.service=$svc" 2>/dev/null | head -n 1 || true)"
+  [ -n "$id" ] || return 1
+  printf '%s' "$id"
+}
+
 # --- Postgres ---------------------------------------------------------------------------
 
 # Dump one database and count its rows inside one exported MVCC snapshot. A coprocess psql
 # session holds a REPEATABLE READ transaction open; pg_dump --snapshot reads exactly that
 # snapshot, then the same session counts every table. All reads; the session is read-only.
 dump_database() {
-  local ctr="$1" dest="$2" svc image db user tables rows snap="" line="" version=""
-  svc="$(pg_service "$ctr")"
-  [ "$(docker inspect -f '{{.State.Running}}' "$ctr" 2>/dev/null)" = true ] || die "$ctr is not running"
+  local want="$1" dest="$2" ctr svc image db user tables rows snap="" line="" version=""
+  svc="$(pg_service "$want")"
+  ctr="$(resolve_container "$want")" || die "$want is not running"
   image="$(docker inspect -f '{{.Config.Image}}' "$ctr")"
   db="$(docker exec "$ctr" printenv POSTGRES_DB)"
   user="$(docker exec "$ctr" printenv POSTGRES_USER)"
@@ -265,7 +280,7 @@ dump_database() {
 
   tables="$(wc -l <"$dest/$svc.counts.tsv")"
   rows="$(awk -F'\t' '{ s += $2 } END { print s + 0 }' "$dest/$svc.counts.tsv")"
-  jq -n --arg service "$svc" --arg container "$ctr" --arg image "$image" \
+  jq -n --arg service "$svc" --arg container "$want" --arg image "$image" \
     --arg server_version "$version" --arg database "$db" --arg user "$user" \
     --argjson tables "$tables" --argjson rows "$rows" \
     --argjson dump_bytes "$(stat -c %s "$dest/$svc.dump")" \
@@ -278,8 +293,10 @@ dump_database() {
 # --- SigNoz alert rules -----------------------------------------------------------------
 
 signoz_volume() {
+  local ctr
+  ctr="$(resolve_container "$SIGNOZ_CONTAINER" 2>/dev/null || printf '%s' "$SIGNOZ_CONTAINER")"
   docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/signoz"}}{{.Name}}{{end}}{{end}}' \
-    "$SIGNOZ_CONTAINER" 2>/dev/null
+    "$ctr" 2>/dev/null
 }
 
 # Export rules into DIR (replacing any *.json there). Echoes the rule count.

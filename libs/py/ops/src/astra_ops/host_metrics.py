@@ -152,6 +152,14 @@ def collect_containers(out: Collected, probes: Probes) -> None:
         return
     names = ids.decode().split()
     if not names:
+        rc, ids = probes.run(
+            ["docker", "ps", "-q", "--filter", f"label=astra.project={COMPOSE_PROJECT}"]
+        )
+        if rc != 0:
+            out.probe("docker", COMPOSE_PROJECT, ok=False)
+            return
+        names = ids.decode().split()
+    if not names:
         out.probe("docker", COMPOSE_PROJECT, ok=False)
         return
     rc, raw = probes.run(["docker", "inspect", *names])
@@ -164,7 +172,13 @@ def collect_containers(out: Collected, probes: Probes) -> None:
         return
     out.probe("docker", COMPOSE_PROJECT, ok=True)
     for c in inspected:
-        name = str(c.get("Name", "")).lstrip("/")
+        labels = (c.get("Config") or {}).get("Labels") or {}
+        svc = labels.get("astra.service")
+        name = (
+            f"astra-{svc}"
+            if svc and not str(svc).startswith(("astra-", "signoz"))
+            else (svc or str(c.get("Name", "")).lstrip("/"))
+        )
         state = c.get("State") or {}
         health = (state.get("Health") or {}).get("Status", "")
         out.add("astra_container_unhealthy", 1 if health == "unhealthy" else 0, container=name)
@@ -178,6 +192,26 @@ def collect_dagster(out: Collected, probes: Probes) -> None:
             "-d", DAGSTER_PG_DB, "-tA", "-F", "\t", "-c", HEARTBEAT_SQL,
         ]
     )  # fmt: skip
+    if rc != 0:
+        lrc, lraw = probes.run(
+            [
+                "docker",
+                "ps",
+                "-q",
+                "--filter",
+                "status=running",
+                "--filter",
+                "label=astra.service=dagster-postgres",
+            ]
+        )
+        cid = lraw.decode().split()[0] if lrc == 0 and lraw.decode().split() else ""
+        if cid:
+            rc, raw = probes.run(
+                [
+                    "docker", "exec", cid, "psql", "-U", DAGSTER_PG_USER,
+                    "-d", DAGSTER_PG_DB, "-tA", "-F", "\t", "-c", HEARTBEAT_SQL,
+                ]
+            )  # fmt: skip
     rows = []
     for line in raw.decode(errors="replace").splitlines() if rc == 0 else []:
         daemon, _, age = line.partition("\t")

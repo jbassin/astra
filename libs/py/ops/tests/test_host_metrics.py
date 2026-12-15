@@ -45,7 +45,12 @@ class Children:
         argv = list(argv)
         self.calls.append(argv)
         if argv[:2] == ["docker", "ps"]:
-            assert "label=com.docker.compose.project=astra" in argv
+            if "label=astra.service=dagster-postgres" in argv:
+                return (1, b"")
+            assert (
+                "label=com.docker.compose.project=astra" in argv
+                or "label=astra.project=astra" in argv
+            )
             return (0, b"a1\nb2\nc3\n") if self.docker_ok else (1, b"")
         if argv[:2] == ["docker", "inspect"]:
             assert argv[2:] == ["a1", "b2", "c3"]
