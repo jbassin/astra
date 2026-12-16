@@ -152,3 +152,65 @@ def test_signoz_rules_unreachable_pages_only_when_it_persists(tmp_path: Path) ->
     assert "failed 4 ticks in a row" in _check(tmp_path, "check_signoz_rules", **env).stdout
     assert _check(tmp_path, "check_signoz_rules", WATCHDOG_RULES_CHECK_CMD="exit 0").returncode == 0
     assert _check(tmp_path, "check_signoz_rules", **env).returncode == 2  # the count restarted
+
+
+@pytest.mark.parametrize(
+    ("payload", "rc", "text"),
+    [
+        ('{"Status":"running","Stop":false,"Periodic":{"Enabled":true}}', 0, ""),
+        ('{"Status":"dead","Stop":false,"Periodic":{"Enabled":true}}', 1, "status 'dead'"),
+        ('{"Status":"running","Stop":true,"Periodic":{"Enabled":true}}', 1, "is stopped"),
+        ('{"Status":"running","Stop":false,"Periodic":{"Enabled":false}}', 1, "not enabled"),
+    ],
+)
+def test_check_nomad_periodic(tmp_path: Path, payload: str, rc: int, text: str) -> None:
+    r = _check(
+        tmp_path,
+        "check_nomad_periodic astra-metrics",
+        WATCHDOG_NOMAD_JOB_CMD=f"printf '%s' '{payload}'",
+    )
+    assert r.returncode == rc
+    assert text in r.stdout
+
+
+def test_nomad_periodic_wrapper_skips_on_lock_and_alerts_on_failure(tmp_path: Path) -> None:
+    wrapper = Path(__file__).resolve().parents[1] / "nomad-periodic-run.sh"
+    lock = tmp_path / "backfill.lock"
+    lock.write_text("")
+    env = {
+        **os.environ,
+        "ALERT_DRY_RUN": "1",
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+    }
+    skipped = subprocess.run(
+        [str(wrapper), "--job", "linguist-commit", "--skip-if-lock", str(lock), "--", "false"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert skipped.returncode == 0
+    assert "skipping because" in skipped.stdout
+
+    failed = subprocess.run(
+        [str(wrapper), "--job", "craig-sync", "--", "bash", "-c", "echo boom >&2; exit 7"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert failed.returncode == 7
+    assert "boom" in failed.stdout
+    assert "astra job FAILED" in failed.stderr
+    state_file = tmp_path / "state" / "astra-watchdog" / "failure-craig-sync.state"
+    assert state_file.is_file()
+
+    recovered = subprocess.run(
+        [str(wrapper), "--job", "craig-sync", "--", "true"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+    assert recovered.returncode == 0
+    assert not state_file.exists()

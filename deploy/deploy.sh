@@ -720,6 +720,12 @@ if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
         log "nomad job run ${job_file}"
         nomad job run "$job_file" || { result=unhealthy; die 10 "nomad deploy failed for $job"; }
       fi
+      # Keep the parameterized dagster-run batch template pinned to the same image tag
+      # (updating the parent template does not disturb already-dispatched runs in flight).
+      if [ "$job" = dagster ] && [ -f "${NOMAD_JOBS_DIR}/dagster-run.nomad.hcl" ]; then
+        log "nomad job run -var=image_tag=${tag} ${NOMAD_JOBS_DIR}/dagster-run.nomad.hcl"
+        nomad job run -var="image_tag=${tag}" "${NOMAD_JOBS_DIR}/dagster-run.nomad.hcl" || { result=unhealthy; die 10 "nomad deploy failed for dagster-run"; }
+      fi
     fi
   done
 
