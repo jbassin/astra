@@ -1,7 +1,7 @@
 // astra config — the consolidated faerrin env inventory.
 //
 // Plaintext config lives here as node args. Secrets are NEVER plaintext: a secret
-// is a `ref="sops:KEY"` pointer whose value lives in deploy/sops/secrets.enc.yaml
+// is a `ref="bao:<path>#<key>"` pointer whose value lives in OpenBao (`secret/data/<path>`)
 // and is decrypted on demand by libs/{py,ts}/config. Env overrides are narrow: a
 // non-blank env var named like a secret's KEY, upper-cased, wins over the SOPS file,
 // and ASTRA_DATA_ROOT / ASTRA_CONTENT_ROOT override data.root / data.content-root. No
@@ -73,7 +73,7 @@ llm {
     // litellm reads each provider key from its UPPER_CASED env var, injected from SOPS
     // at `just up` (per-service compose `environment:`).
     default-model "openrouter/z-ai/glm-5.2"
-    openrouter-api-key ref="sops:openrouter_api_key"
+    openrouter-api-key ref="bao:astra/dagster#openrouter_api_key"
 }
 
 telemetry {
@@ -111,7 +111,7 @@ scribe {
     // Transcription model — full litellm id (Groq Whisper, not whisperx).
     // scribe reads this and passes it to TrackTranscriber; this value is authoritative.
     model "groq/whisper-large-v3"
-    groq-api-key ref="sops:groq_api_key"
+    groq-api-key ref="bao:astra/dagster#groq_api_key"
 }
 
 linguist {
@@ -153,7 +153,7 @@ mouthpiece {
     // is more expressive. 0.0 since the 2026-10-27 listening test (0.5 sounded robotic).
     // A change re-renders every clip (it is part of the clip cache key).
     elevenlabs-stability 0.0
-    elevenlabs-api-key ref="sops:elevenlabs_api_key"
+    elevenlabs-api-key ref="bao:astra/dagster#elevenlabs_api_key"
 }
 
 weal {
@@ -166,7 +166,7 @@ weal {
     database-url "postgres://weal:weal@weal-postgres:5432/weal"
     // The healthcheck endpoint (in-container only; the compose healthcheck calls it).
     bind-addr "127.0.0.1:10203"
-    discord-token ref="sops:weal_discord_key"
+    discord-token ref="bao:astra/weal#weal_discord_key"
 }
 
 orator {
@@ -191,10 +191,10 @@ orator {
     // kills yt-dlp and its children and fails the item with yt-dlp's last stderr lines.
     ytdlp-enumerate-timeout-s 120
     ytdlp-download-timeout-s 1800
-    discord-token ref="sops:orator_discord_key"
-    discord-client-id ref="sops:orator_discord_client_id"
-    discord-client-secret ref="sops:orator_discord_client_secret"
-    session-secret ref="sops:orator_session_secret"
+    discord-token ref="bao:astra/orator#orator_discord_key"
+    discord-client-id ref="bao:astra/orator#orator_discord_client_id"
+    discord-client-secret ref="bao:astra/orator#orator_discord_client_secret"
+    session-secret ref="bao:astra/orator#orator_session_secret"
 }
 
 strider {
@@ -281,7 +281,7 @@ ops {
     // published port) and a SigNoz service-account key: `just signoz-rules-check` (and the
     // watchdog) need the Viewer role, `just signoz-rules-apply` needs Editor.
     signoz-url "http://localhost:10351"
-    signoz-api-key ref="sops:signoz_api_key"
+    signoz-api-key ref="bao:astra/shared/alerts#signoz_api_key"
     // `astra-ops host-metrics` (astra-metrics.timer) writes this Prometheus textfile; the
     // dir is the one node-exporter serves (deploy/docker-compose.yml, --collector.textfile).
     metrics-textfile "node-exporter/textfile/astra.prom"
@@ -331,13 +331,13 @@ portal {
     // GM account that portal-headless logs in. Any other GM session's dial is refused
     // (close code 4003). "" = no designation: the first user keeps the bridge.
     bridge-user-id "xlC6LfQ7godJVVFf"
-    mcp-api-key ref="sops:portal_mcp_api_key"
+    mcp-api-key ref="bao:astra/portal#portal_mcp_api_key"
     // The player-facing static key: a second bearer compared alongside
     // mcp-api-key in the /mcp auth branch, resolving to the read-only tool
     // subset instead of the admin scope. Same load-bearing contract as mcp-api-key
     // (requireSecret, no degraded mode). Value minted by the stakeholder.
-    player-mcp-api-key ref="sops:portal_player_api_key"
-    bridge-api-key ref="sops:portal_bridge_api_key"
+    player-mcp-api-key ref="bao:astra/portal#portal_player_api_key"
+    bridge-api-key ref="bao:astra/portal#portal_bridge_api_key"
     // OAuth state file (registered clients + hashed tokens) — on the
     // portal-oauth bind mount, so a claude.ai connection survives `just up`.
     oauth-state-path "/data/oauth/state.json"
@@ -357,7 +357,7 @@ portal-headless {
     gm-username "Portal"
     // The dedicated account's password, resolved only at login time —
     // never logged. Set with the stakeholder.
-    gm-password ref="sops:foundry_portal_gm_password"
+    gm-password ref="bao:astra/portal-headless#foundry_portal_gm_password"
     // Periodic page reload while healthy (slow-leak insurance); 0 disables.
     reload-interval-hours 24
 }
@@ -400,5 +400,5 @@ builder {
     // under data.root. The container writes it through an identical-path bind mount.
     data-dir "builder"
     // The secret path segment of the DM page (/dm/<token>). Unset: the page answers 404.
-    dm-token ref="sops:builder_dm_token"
+    dm-token ref="bao:astra/builder#builder_dm_token"
 }

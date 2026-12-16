@@ -1,4 +1,4 @@
-"""Config loader + lazy SOPS resolution.
+"""Config loader + lazy OpenBao resolution.
 
 The loader tests read the fixture `fixtures/config/config.kdl`, so a value change in
 the real `config.kdl` never touches them. Two tests read the real file: one loads it the way
@@ -8,7 +8,6 @@ validates every namespace in it (the union of what Python and TS read).
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,7 +21,7 @@ from astra_config import (
     load_config,
     load_whole_config,
 )
-from astra_config.secrets import default_secrets_file, resolve_sops_ref
+from astra_config.secrets import default_creds_file, resolve_secret_ref
 from astra_ontology_config import CONFIG_KDL_PATH, load
 
 FIXTURE = find_repo_root() / "fixtures" / "config" / "config.kdl"
@@ -44,13 +43,12 @@ def fixture_with(tmp_path: Path) -> FixtureWith:
     return write
 
 
-# Actually decrypting needs both the `sops` binary and the (gitignored) age key — host
-# only. CI has neither, so the decrypt-backed checks skip there; the env-override path
-# (test_env_override_wins_over_sops) still exercises resolution everywhere.
-_AGE_KEY = default_secrets_file().parent / "age.key"
-_SOPS_AVAILABLE = shutil.which("sops") is not None and _AGE_KEY.is_file()
-sops_required = pytest.mark.skipif(
-    not _SOPS_AVAILABLE, reason="needs the sops binary + age key (host only, not CI)"
+# Live OpenBao read checks need the host AppRole creds (~/.config/astra/openbao-read.json).
+# CI has no OpenBao server, so live-backed checks skip there; the env-override path and the
+# mock-server suite (test_config_blank_secrets.py) exercise resolution everywhere.
+_BAO_AVAILABLE = default_creds_file().is_file()
+bao_required = pytest.mark.skipif(
+    not _BAO_AVAILABLE, reason="needs OpenBao CLI credentials (host only, not CI)"
 )
 
 
@@ -149,9 +147,9 @@ def test_secret_fields_are_lazy_refs_not_plaintext() -> None:
     cfg = load_config(FIXTURE)
     ref = cfg.llm.openrouter_api_key
     assert isinstance(ref, SecretRef)
-    assert ref.ref == "sops:fixture_openrouter_key"
+    assert ref.ref == "bao:astra/dagster#fixture_openrouter_key"
     assert ref.config_key == "llm.openrouter-api-key"
-    assert "sops:fixture_openrouter_key" in repr(ref)  # repr never leaks a value
+    assert "bao:astra/dagster#fixture_openrouter_key" in repr(ref)  # repr never leaks a value
     assert cfg.scribe.groq_api_key is None  # absent → None, not a ref
 
 
@@ -195,21 +193,21 @@ def test_data_paths_resolve_against_the_root(monkeypatch: pytest.MonkeyPatch) ->
 # --- secrets ---------------------------------------------------------------------------
 
 
-@sops_required
-def test_present_secret_resolves_via_sops() -> None:
-    value = SecretRef("sops:openrouter_api_key").resolve()
+@bao_required
+def test_present_secret_resolves_via_openbao() -> None:
+    value = SecretRef("bao:astra/dagster#openrouter_api_key").resolve()
     assert value.startswith("sk-or-")  # the real key shape
 
 
-def test_env_override_wins_over_sops(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_env_override_wins_over_openbao(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-env-override")
-    assert resolve_sops_ref("sops:openrouter_api_key") == "sk-or-env-override"
+    assert resolve_secret_ref("bao:astra/dagster#openrouter_api_key") == "sk-or-env-override"
 
 
-@sops_required
+@bao_required
 def test_absent_secret_raises_only_on_resolve() -> None:
-    # A ref to a key that is not in SOPS constructs fine (lazy); resolving it raises loud.
-    ref = SecretRef("sops:astra_test_absent_key")
+    # A ref to a key that is not in OpenBao constructs fine (lazy); resolving it raises loud.
+    ref = SecretRef("bao:astra/dagster#astra_test_absent_key")
     with pytest.raises(KeyError):
         ref.resolve()
 
@@ -227,10 +225,10 @@ def test_find_repo_root_walks_up_to_the_checkout(tmp_path: Path) -> None:
 
 
 def test_default_paths_use_the_one_root(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("ASTRA_SOPS_FILE", raising=False)
+    monkeypatch.delenv("ASTRA_OPENBAO_CREDS", raising=False)
     root = find_repo_root()
     assert root / "ontology" / "ontology-config" / "config.kdl" == CONFIG_KDL_PATH
-    assert default_secrets_file() == root / "deploy" / "sops" / "secrets.enc.yaml"
+    assert default_creds_file() == Path.home() / ".config" / "astra" / "openbao-read.json"
 
 
 @pytest.mark.parametrize("value", ["-0.1", "1.5"])

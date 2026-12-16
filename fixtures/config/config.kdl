@@ -19,7 +19,7 @@ data {
 }
 llm {
     default-model "test/model-a"
-    openrouter-api-key ref="sops:fixture_openrouter_key"
+    openrouter-api-key ref="bao:astra/dagster#fixture_openrouter_key"
 }
 telemetry {
     otlp-endpoint "http://collector.test:4318"
@@ -58,7 +58,7 @@ heartwood {
 }
 ops {
     signoz-url "http://signoz.test:3301"
-    signoz-api-key ref="sops:signoz_api_key"
+    signoz-api-key ref="bao:astra/shared/alerts#signoz_api_key"
     metrics-textfile "exporter/astra.prom"
     smoke-textfile "exporter/astra-smoke.prom"
 }
@@ -100,7 +100,7 @@ orator {
     measure-loudness #false
     ytdlp-enumerate-timeout-s 120
     ytdlp-download-timeout-s 1800
-    session-secret ref="sops:fixture_session_secret"
+    session-secret ref="bao:astra/orator#fixture_session_secret"
 }
 strider {
     service-name "astra.strider"
@@ -148,5 +148,5 @@ builder {
     port 10375
     public-origin "https://builder.iridi.cc"
     data-dir "builder"
-    dm-token ref="sops:builder_dm_token"
+    dm-token ref="bao:astra/builder#builder_dm_token"
 }

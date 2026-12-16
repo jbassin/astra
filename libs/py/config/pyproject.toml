@@ -1,12 +1,11 @@
 [project]
 name = "astra-config"
 version = "0.0.0"
-description = "KDL config loader + lazy SOPS secret-ref resolver → typed Pydantic config (parse-at-edge)."
+description = "KDL config loader + lazy OpenBao secret-ref resolver → typed Pydantic config (parse-at-edge)."
 requires-python = ">=3.12"
 dependencies = [
     "ckdl>=1.0",
     "pydantic>=2",
-    "pyyaml>=6",
 ]
 
 [build-system]

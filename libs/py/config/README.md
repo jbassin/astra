@@ -1,7 +1,7 @@
-# astra-config — the Python config loader, KDL decoder and SOPS secret resolver
+# astra-config — the Python config loader, KDL decoder and OpenBao secret resolver
 
 `astra_config` reads `ontology/ontology-config/config.kdl` into typed Pydantic models, decodes
-any other KDL file astra reads, and resolves `ref="sops:KEY"` secrets on demand. Every Python
+any other KDL file astra reads, and resolves `ref="bao:<path>#<key>"` secrets on demand. Every Python
 app, library, Dagster asset and host tool reads config through it. It also owns the Pydantic
 models that the TypeScript config schema (`libs/ts/config`) is generated from, so Pydantic is
 the one config schema for both languages.
@@ -16,8 +16,8 @@ the one config schema for both languages.
   `ASTRA_DATA_ROOT` and `ASTRA_CONTENT_ROOT` override the two roots; the repo-root
   `conftest.py` sets them so pytest never touches `/ruby/data/astra-state`.
 - `SecretRef`: `.require()` returns the value or raises `SecretUnsetError` naming the config
-  key; `.optional()` returns `None` when unset or blank. The env var named like the SOPS key,
-  upper-cased, wins over `deploy/sops/secrets.enc.yaml` (`$ASTRA_SOPS_FILE` overrides the file).
+  key; `.optional()` returns `None` when unset or blank. The env var named like the secret key,
+  upper-cased, wins over OpenBao (`$ASTRA_OPENBAO_CREDS` overrides `~/.config/astra/openbao-read.json`).
   A blank value counts as unset at both steps.
 - `astra_config.kdl`: `load_kdl(path)` and `decode(Model, node)` map KDL onto a Pydantic model.
   Fields are child nodes by default; mark the rest with `Arg`, `Prop`, `Child` or `Children`
@@ -55,6 +55,6 @@ uv run pytest libs/py/config
 
 - **Only the config libraries read the environment.** App code never reads a secret's env var
   or calls `resolve()` itself.
-- **`optional()` still raises when `sops -d` fails.** A broken age key is not an unset secret.
-- **Tests run without the age key.** CI has no `sops` key, so a test that really decrypts must
+- **`optional()` still raises when OpenBao fails.** A broken OpenBao setup or unreachable server is not an unset secret.
+- **Tests run without OpenBao credentials.** CI has no `~/.config/astra/openbao-read.json`, so a test that really reads OpenBao must
   skip without it, or it passes locally and fails in CI.

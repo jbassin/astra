@@ -111,8 +111,8 @@ DATA_ROOT="${ASTRA_DATA_ROOT:-/ruby/data/astra-state}"
 # The astra-data clone (mirrors config.kdl data.content-root; the same variable overrides it).
 CONTENT_REPO="${ASTRA_CONTENT_ROOT:-$DATA_ROOT/astra-data}"
 LOCK_TIMEOUT="${DEPLOY_LOCK_TIMEOUT:-1800}"
-# sops's own default key location; the key never lives in a checkout that builds images.
-export SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
+# Scoped read-only OpenBao AppRole credentials (used in non-Nomad compose fallback only).
+export ASTRA_OPENBAO_CREDS="${ASTRA_OPENBAO_CREDS:-$HOME/.config/astra/openbao-read.json}"
 
 HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-180}"
 # Runtime: `nomad` on production saffron when /ruby/data/infra/jobs/astra exists, `compose`
@@ -151,7 +151,6 @@ HISTORY="$STATE_DIR/history.jsonl"
 # Shared with the heartwood recipes (justfile host_tooling_lock).
 HOST_TOOLING_LOCK="$DATA_ROOT/locks/host-tooling.lock"
 COMPOSE_FILE="$DEPLOY_ROOT/deploy/docker-compose.yml"
-SECRETS_FILE="$DEPLOY_ROOT/deploy/sops/secrets.enc.yaml"
 
 log() { printf 'deploy: %s\n' "$*" >&2; }
 die() {
@@ -610,9 +609,9 @@ if [ "$mode" = dry-run ]; then
   log "dry run — target ${sha} ($(dgit log -1 --format=%s "$sha")) (runtime=$ASTRA_DEPLOY_RUNTIME)"
   log "would: git -C $DEPLOY_ROOT checkout -q --detach $sha"
   if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
-    log "would: load Nomad admin token from $NOMAD_ENV_FILE (runtime secrets via OpenBao)"
+    log "would: load scoped Nomad deployer credentials from $NOMAD_ENV_FILE (runtime secrets via OpenBao)"
   else
-    log "would: decrypt $SECRETS_FILE with $SOPS_AGE_KEY_FILE and export each key UPPER_CASED"
+    log "would: load secrets from OpenBao ($ASTRA_OPENBAO_CREDS) and export each key UPPER_CASED"
   fi
   log "would: sync the host tooling in $DEPLOY_ROOT (uv sync --frozen; pnpm install --frozen-lockfile --filter @astra/vellum-lang)"
   log "would: create the data root dirs under $DATA_ROOT"
@@ -642,15 +641,27 @@ if [ "$ASTRA_DEPLOY_RUNTIME" = nomad ]; then
   # OpenBao injects runtime secrets into Nomad allocations via Workload Identity.
   load_nomad_env
 else
-  [ -r "$SOPS_AGE_KEY_FILE" ] || die 6 "age key $SOPS_AGE_KEY_FILE is missing or unreadable"
-  # Decrypt once; the secrets live only in this process's environment. compose scopes each
-  # container to the keys its `environment:` block references.
-  secrets="$(sops -d --output-type dotenv "$SECRETS_FILE")" || die 6 "sops could not decrypt $SECRETS_FILE"
-  while IFS='=' read -r k v; do
-    [ -n "$k" ] || continue
-    export "${k^^}=$v"
-  done <<<"$secrets"
-  unset secrets
+  # Compose scratch-stack fallback: load flat env keys from OpenBao AppRole if present.
+  if [ -r "$ASTRA_OPENBAO_CREDS" ]; then
+    bao_addr="$(jq -r '.addr // "http://127.0.0.1:8200"' "$ASTRA_OPENBAO_CREDS")"
+    bao_addr="${bao_addr%/}"
+    bao_tok="$(jq -r '.token // empty' "$ASTRA_OPENBAO_CREDS")"
+    if [ -z "$bao_tok" ]; then
+      bao_tok="$(curl -fsS --max-time 10 -X POST -H 'Content-Type: application/json' \
+        -d @"$ASTRA_OPENBAO_CREDS" "${bao_addr}/v1/auth/approle/login" | jq -r '.auth.client_token // empty')"
+    fi
+    [ -n "$bao_tok" ] || die 6 "OpenBao AppRole login failed using $ASTRA_OPENBAO_CREDS"
+    for secret_path in dagster weal orator portal portal-headless builder shared/alerts; do
+      kv_json="$(curl -fsS --max-time 10 -H "X-Vault-Token: $bao_tok" \
+        "${bao_addr}/v1/secret/data/astra/${secret_path}" 2>/dev/null || true)"
+      [ -n "$kv_json" ] || continue
+      while IFS='=' read -r k v; do
+        [ -n "$k" ] || continue
+        export "${k^^}=$v"
+      done < <(jq -r '.data.data // {} | to_entries[] | "\(.key)=\(.value)"' <<<"$kv_json")
+    done
+    unset bao_tok kv_json
+  fi
 fi
 # The Docker socket's group, which dagster-daemon joins (compose group_add) to launch and
 # stop the run containers.

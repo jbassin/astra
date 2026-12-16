@@ -6,14 +6,13 @@ import { afterEach, describe, expect, test } from "vitest";
 
 import { MIN_SESSION_SECRET_BYTES, requireAllowlist, requireSessionSecret } from "./startup";
 
-// A real SecretRef whose SOPS fallback points at a missing file: the in-container state,
-// where `just up` was skipped and compose injected `${ORATOR_TEST_SECRET:-}` = "".
-// Hermetic — resolution never reaches the real SOPS file or the sops binary.
+// A real SecretRef whose OpenBao creds fallback points at a missing file: the in-container
+// state, where no CLI creds exist. Hermetic — never reaches OpenBao.
 const ENV = "ORATOR_TEST_SECRET";
 const ref = () =>
   new SecretRef(
-    "sops:orator_test_secret",
-    join(tmpdir(), "orator-absent.enc.yaml"),
+    "bao:astra/orator#orator_test_secret",
+    join(tmpdir(), "orator-absent.json"),
     "orator.session-secret",
   );
 const STRONG = "x".repeat(MIN_SESSION_SECRET_BYTES);

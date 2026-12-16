@@ -1,20 +1,19 @@
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 import {
   defaultConfigFile,
+  defaultCredsFile,
   findPackageRoot,
   findRepoRoot,
   loadConfig,
-  resolveSopsRef,
+  resolveSecretRef,
   SecretRef,
 } from "./index";
-import { defaultSecretsFile } from "./secrets";
 
 const ROOT = findRepoRoot();
 // The loader tests read this fixture, so a value change in the real config.kdl never
@@ -35,19 +34,7 @@ async function fixtureWith(line: string, replacement: string): Promise<string> {
   return writeTmp(text.replace(line, replacement));
 }
 
-// Actually decrypting needs the `sops` binary + the gitignored age key — host only.
-// CI has neither, so the decrypt-backed check skips there (the env-override test still
-// exercises resolution everywhere), mirroring libs/py/config's `sops_required`.
-function sopsAvailable(): boolean {
-  if (!existsSync(join(ROOT, "deploy", "sops", "age.key"))) return false;
-  try {
-    execFileSync("sops", ["--version"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-const SOPS = sopsAvailable();
+const BAO_AVAILABLE = existsSync(defaultCredsFile());
 
 // The repo-wide pytest conftest sets these; vitest has none, but a developer shell might.
 let savedRoots: [string | undefined, string | undefined];
@@ -119,7 +106,7 @@ describe("the loader, against the fixture", () => {
     const cfg = loadConfig(FIXTURE);
     const ref = cfg.orator.sessionSecret;
     expect(ref).toBeInstanceOf(SecretRef);
-    expect(ref?.ref).toBe("sops:fixture_session_secret");
+    expect(ref?.ref).toBe("bao:astra/orator#fixture_session_secret");
     expect(ref?.configKey).toBe("orator.session-secret");
     expect(JSON.stringify(ref)).toContain("SecretRef"); // never leaks the value
     expect(cfg.orator.discordToken).toBeUndefined(); // absent → undefined
@@ -150,21 +137,23 @@ describe("the loader, against the fixture", () => {
 });
 
 describe("secrets", () => {
-  test.skipIf(!SOPS)("present secret resolves via sops", () => {
-    expect(new SecretRef("sops:openrouter_api_key").resolve().startsWith("sk-or-")).toBe(true);
+  test.skipIf(!BAO_AVAILABLE)("present secret resolves via OpenBao", () => {
+    expect(
+      new SecretRef("bao:astra/dagster#openrouter_api_key").resolve().startsWith("sk-or-"),
+    ).toBe(true);
   });
 
-  test("env override wins over sops", () => {
+  test("env override wins over OpenBao", () => {
     process.env.OPENROUTER_API_KEY = "sk-or-env-override";
     try {
-      expect(resolveSopsRef("sops:openrouter_api_key")).toBe("sk-or-env-override");
+      expect(resolveSecretRef("bao:astra/dagster#openrouter_api_key")).toBe("sk-or-env-override");
     } finally {
       delete process.env.OPENROUTER_API_KEY;
     }
   });
 
-  test.skipIf(!SOPS)("absent secret raises only on resolve (lazy)", () => {
-    const ref = new SecretRef("sops:astra_test_absent_key");
+  test.skipIf(!BAO_AVAILABLE)("absent secret raises only on resolve (lazy)", () => {
+    const ref = new SecretRef("bao:astra/dagster#astra_test_absent_key");
     expect(() => ref.resolve()).toThrow();
   });
 });
@@ -185,14 +174,14 @@ describe("findRepoRoot", () => {
     expect(() => findRepoRoot(tmpdir())).toThrow(/ontology-config/);
   });
 
-  test("the default config and secrets paths use the one root", () => {
-    const saved = process.env.ASTRA_SOPS_FILE;
-    delete process.env.ASTRA_SOPS_FILE;
+  test("the default config and creds paths use the expected roots", () => {
+    const saved = process.env.ASTRA_OPENBAO_CREDS;
+    delete process.env.ASTRA_OPENBAO_CREDS;
     try {
       expect(defaultConfigFile()).toBe(join(ROOT, "ontology", "ontology-config", "config.kdl"));
-      expect(defaultSecretsFile()).toBe(join(ROOT, "deploy", "sops", "secrets.enc.yaml"));
+      expect(defaultCredsFile()).toBe(join(homedir(), ".config", "astra", "openbao-read.json"));
     } finally {
-      if (saved !== undefined) process.env.ASTRA_SOPS_FILE = saved;
+      if (saved !== undefined) process.env.ASTRA_OPENBAO_CREDS = saved;
     }
   });
 });

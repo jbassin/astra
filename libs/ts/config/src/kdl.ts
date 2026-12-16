@@ -12,7 +12,7 @@
  * - `kdl.child(s, "name")` (the default for an unmarked field): the one child node of that
  *   name. An object-typed field decodes the child as that object; an array field takes
  *   all of the child's arguments; any other field takes its single argument, or a
- *   `SecretRef` when the child carries `ref="sops:KEY"`.
+ *   `SecretRef` when the child carries `ref="bao:<path>#<key>"`.
  * - `kdl.children(s, "name")`: every child node of that name, as an array (object items
  *   decode as that object, scalar items take each child's first argument).
  *
@@ -201,15 +201,15 @@ type Located = Map<string, string>;
 class Decoder {
   readonly located = new WeakMap<object, Located>();
 
-  readonly secretsFile: string | undefined;
+  readonly credsFile: string | undefined;
 
-  constructor(secretsFile: string | undefined) {
-    this.secretsFile = secretsFile;
+  constructor(credsFile: string | undefined) {
+    this.credsFile = credsFile;
   }
 
   leaf(node: KNode, schema: KdlSchema): unknown {
     if ("ref" in node.props) {
-      return new SecretRef(String(node.props.ref), this.secretsFile, node.keys.join("."));
+      return new SecretRef(String(node.props.ref), this.credsFile, node.keys.join("."));
     }
     if (arrayItem(schema) !== undefined) return [...node.args];
     if (node.args.length === 1) return node.args[0];
@@ -307,14 +307,14 @@ function rejectUnknown(node: KNode, specs: readonly Spec[]): void {
 /**
  * Decode `node` (usually a file's root from `loadKdl`) into `schema`, then validate it.
  * Throws `KdlDecodeError`, naming the node path, when a required field is missing or a
- * value fails validation. `secretsFile` is handed to each `SecretRef` it creates.
+ * value fails validation. `credsFile` is handed to each `SecretRef` it creates.
  */
 export function decodeKdl<T extends KdlSchema>(
   schema: T,
   node: KNode,
-  opts: { secretsFile?: string } = {},
+  opts: { credsFile?: string } = {},
 ): T["_zod"]["output"] {
-  const decoder = new Decoder(opts.secretsFile);
+  const decoder = new Decoder(opts.credsFile);
   const raw = decoder.object(schema, node);
   const result = schema.safeParse(raw);
   if (result.success) return result.data;

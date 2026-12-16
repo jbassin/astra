@@ -994,9 +994,6 @@ importers:
       '@bgotink/kdl':
         specifier: 'catalog:'
         version: 0.4.0
-      yaml:
-        specifier: 'catalog:'
-        version: 2.9.0
       zod:
         specifier: ^4.4.3
         version: 4.4.3

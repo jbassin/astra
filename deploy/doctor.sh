@@ -151,16 +151,12 @@ check_units() {
 }
 
 check_host() {
-  local linger key="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
+  local linger creds="${ASTRA_OPENBAO_CREDS:-$HOME/.config/astra/openbao-read.json}"
   linger="$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)"
-  if [ "$linger" = yes ]; then ok "host: lingering is on (user timers run without a login)"
+  if [ "$linger" = yes ]; then ok "host: lingering is on (user units run without a login)"
   else fail "host: lingering is ${linger:-unknown} (run: loginctl enable-linger $(id -un))"; fi
-  if [ -f "$key" ]; then ok "host: SOPS age key present at $key"
-  else fail "host: no SOPS age key at $key (restore it from the password manager)"; fi
-  # The key NAME is plaintext in a SOPS file; the value stays encrypted and unread.
-  if grep -q '^signoz_api_key:' "$CODE_ROOT/deploy/sops/secrets.enc.yaml" 2>/dev/null; then
-    ok "host: SOPS holds signoz_api_key (the watchdog's SigNoz rules check)"
-  else warn "host: SOPS lacks signoz_api_key, so the watchdog skips the SigNoz rules check (see libs/py/ops/README.md)"; fi
+  if [ -f "$creds" ]; then ok "host: OpenBao CLI read credentials present at $creds"
+  else fail "host: no OpenBao CLI credentials at $creds (run: just -f /ruby/data/infra/justfile sync-astra-openbao-read)"; fi
 }
 
 days_until() { echo $((($(date -u -d "$1" +%s) - $(date -u -d "$TODAY" +%s)) / 86400)); }
