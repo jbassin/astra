@@ -10,12 +10,13 @@ from typing import Any
 
 import pytest
 import yaml
-from astra_pipeline_resources.run_launcher import InstanceOnlyDockerRunLauncher
+from astra_pipeline_resources.run_launcher import InstanceOnlyDockerRunLauncher, NomadRunLauncher
 from dagster._serdes.config_class import ConfigurableClassData
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "deploy" / "docker-compose.yml"
 INSTANCE = ROOT / "dagster" / "dagster.yaml"
+NOMAD_INSTANCE = ROOT / "dagster" / "dagster-nomad.yaml"
 
 
 def _compose() -> dict[str, Any]:
@@ -87,3 +88,29 @@ def test_the_launcher_config_loads(monkeypatch: pytest.MonkeyPatch) -> None:
     assert built.image == "astra-dagster:local"
     assert built.networks == ["astra_pipeline", "astra_dagster-db"]
     assert built.container_kwargs["auto_remove"] is True
+
+
+def test_the_nomad_launcher_config_loads_and_matches_instance_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    compose_cfg = yaml.safe_load(INSTANCE.read_text())
+    nomad_cfg = yaml.safe_load(NOMAD_INSTANCE.read_text())
+    for shared_key in ("storage", "run_coordinator", "run_monitoring", "telemetry"):
+        assert nomad_cfg[shared_key] == compose_cfg[shared_key]
+
+    launcher = nomad_cfg["run_launcher"]
+    assert (launcher["module"], launcher["class"]) == (
+        "astra_pipeline_resources.run_launcher",
+        "NomadRunLauncher",
+    )
+    monkeypatch.setenv("DAGSTER_NOMAD_RUN_JOB", "dagster-run")
+    monkeypatch.setenv("DAGSTER_NOMAD_NAMESPACE", "astra")
+    data = ConfigurableClassData(
+        launcher["module"], launcher["class"], yaml.dump(launcher["config"])
+    )
+    built = data.rehydrate(NomadRunLauncher)
+    assert built.job_id == "dagster-run"
+    assert built.namespace == "astra"
+    assert built.socket_path == "/secrets/api.sock"
+    assert built.token_file == str(Path("/secrets") / "nomad_token")
+    assert built.timeout_seconds == 30

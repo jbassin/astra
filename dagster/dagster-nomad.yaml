@@ -1,0 +1,44 @@
+# Nomad runtime Dagster instance config — identical storage, queue, monitoring, and telemetry
+# to dagster.yaml, but dispatches each run as a parameterized Nomad batch job (`dagster-run`)
+# via Nomad's local Task API (${NOMAD_SECRETS_DIR}/api.sock) + Workload Identity JWT
+# (${NOMAD_SECRETS_DIR}/nomad_token). Neither the daemon nor the webserver needs Docker socket
+# access, and the Nomad job spec owns the run container's image, mounts, user, and secrets.
+storage:
+  postgres:
+    postgres_db:
+      hostname: dagster-postgres
+      username:
+        env: DAGSTER_PG_USERNAME
+      password:
+        env: DAGSTER_PG_PASSWORD
+      db_name:
+        env: DAGSTER_PG_DB
+      port: 5432
+
+run_coordinator:
+  module: dagster.core.run_coordinator
+  class: QueuedRunCoordinator
+  config:
+    max_concurrent_runs: 3
+    tag_concurrency_limits:
+      - key: "astra/heartwood"
+        limit: 1
+
+run_launcher:
+  module: astra_pipeline_resources.run_launcher
+  class: NomadRunLauncher
+  config:
+    job_id:
+      env: DAGSTER_NOMAD_RUN_JOB
+    namespace:
+      env: DAGSTER_NOMAD_NAMESPACE
+    socket_path: /secrets/api.sock
+    token_file: /secrets/nomad_token
+    timeout_seconds: 30
+
+run_monitoring:
+  enabled: true
+  start_timeout_seconds: 300
+
+telemetry:
+  enabled: false

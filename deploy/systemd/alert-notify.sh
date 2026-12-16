@@ -38,16 +38,28 @@ NIC_IFACE="${WATCHDOG_NIC_IFACE:-enp4s0}"
 # its OWN timer — if that died, this script wouldn't be running.)
 WATCHED_TIMERS=(craig-sync.timer linguist-commit.timer heartwood-request.timer
   astra-backup.timer astra-restore-test.timer astra-metrics.timer astra-vellum-parity.timer)
+# Nomad periodic batch jobs watched when ASTRA_PERIODIC_RUNTIME=nomad (or running inside a
+# Nomad allocation). Mirrors WATCHED_TIMERS plus astra-smoke.
+WATCHED_NOMAD_PERIODIC=(craig-sync linguist-commit heartwood-request
+  astra-backup astra-restore-test astra-metrics astra-smoke astra-vellum-parity)
 # Event-driven path units: a .path unit has no next-elapse, so check_timer would call
 # it "not armed" — these get check_path_unit (is-active only).
 WATCHED_PATHS=(linguist-commit.path heartwood-request.path)
+# Runtime selection for periodic schedule checks: `nomad` when running under Nomad
+# (NOMAD_ALLOC_ID set) or explicitly requested via ASTRA_PERIODIC_RUNTIME=nomad, else `systemd`.
+PERIODIC_RUNTIME="${ASTRA_PERIODIC_RUNTIME:-}"
+if [ -z "$PERIODIC_RUNTIME" ]; then
+  if [ -n "${NOMAD_ALLOC_ID:-}" ]; then PERIODIC_RUNTIME=nomad
+  else PERIODIC_RUNTIME=systemd; fi
+fi
+NOMAD_NAMESPACE="${ASTRA_NOMAD_NAMESPACE:-astra}"
 # `just heartwood-backfill` deliberately stops linguist-commit.{timer,path} for
 # the whole run and holds this lock; while it exists the checks of every unit it stops
 # (BACKFILL_SUPPRESSED) are skipped (journal-only), so a planned suppression never pages. A hard-killed backfill
 # leaves the lock behind: `just heartwood-backfill-reset` re-arms the units + removes it.
 # (= config.kdl heartwood.artifacts-path + /backfill.lock)
 HEARTWOOD_BACKFILL_LOCK="${HEARTWOOD_BACKFILL_LOCK:-$DATA_ROOT/heartwood/backfill.lock}"
-BACKFILL_SUPPRESSED=" linguist-commit.timer linguist-commit.path heartwood-request.timer heartwood-request.path "
+BACKFILL_SUPPRESSED=" linguist-commit.timer linguist-commit.path heartwood-request.timer heartwood-request.path linguist-commit heartwood-request "
 
 # Confirmation window. The watchdog runs on *:0/15 — the SAME wall-clock ticks the watched
 # timers fire on (craig-sync *:0/5, linguist-commit hourly). So a naive single sample
@@ -205,8 +217,12 @@ clear_recovered_failures() {
   for f in "$STATE_DIR"/failure-*.state; do
     [ -e "$f" ] || continue
     unit="$(basename "$f")"; unit="${unit#failure-}"; unit="${unit%.state}"
-    if [ "$(systemctl --user is-failed "$unit" 2>/dev/null)" != "failed" ]; then
-      rm -f "$f"
+    # Nomad periodic jobs clear their own failure-<job>.state on exit 0 in nomad-periodic-run.sh;
+    # only systemd units are checked via `systemctl --user is-failed`.
+    if [[ "$unit" == *.service ]]; then
+      if [ "$(systemctl --user is-failed "$unit" 2>/dev/null)" != "failed" ]; then
+        rm -f "$f"
+      fi
     fi
   done
 }
@@ -439,6 +455,56 @@ remediate_nic() {
   return 1
 }
 
+check_nomad_periodic() {
+  local job="$1" out status stop enabled token=""
+  local -a curl_args=(-fsS --max-time 10)
+  if [ -n "${WATCHDOG_NOMAD_JOB_CMD:-}" ]; then
+    out="$(bash -c "$WATCHDOG_NOMAD_JOB_CMD" _ "$job" 2>/dev/null)" || {
+      echo "Nomad periodic job $job could not be queried"
+      return 1
+    }
+  else
+    if [ -n "${NOMAD_SECRETS_DIR:-}" ] && [ -r "$NOMAD_SECRETS_DIR/nomad_token" ]; then
+      token="$(tr -d '[:space:]' <"$NOMAD_SECRETS_DIR/nomad_token")"
+    elif [ -n "${NOMAD_TOKEN:-}" ]; then
+      token="$NOMAD_TOKEN"
+    fi
+    if [ -n "$token" ]; then
+      curl_args+=(-H "Authorization: Bearer $token")
+    fi
+    if [ -n "${NOMAD_SECRETS_DIR:-}" ] && [ -S "$NOMAD_SECRETS_DIR/api.sock" ]; then
+      out="$(curl "${curl_args[@]}" --unix-socket "$NOMAD_SECRETS_DIR/api.sock" \
+        "http://localhost/v1/job/${job}?namespace=${NOMAD_NAMESPACE}" 2>/dev/null)" || {
+        echo "Nomad periodic job $job not found or Nomad Task API unreachable"
+        return 1
+      }
+    else
+      local addr="${NOMAD_ADDR:-http://127.0.0.1:4646}"
+      out="$(curl "${curl_args[@]}" \
+        "${addr%/}/v1/job/${job}?namespace=${NOMAD_NAMESPACE}" 2>/dev/null)" || {
+        echo "Nomad periodic job $job not found or Nomad API ($addr) unreachable"
+        return 1
+      }
+    fi
+  fi
+  status="$(jq -r '.Status // ""' <<<"$out" 2>/dev/null)"
+  stop="$(jq -r 'if .Stop == null then false else .Stop end' <<<"$out" 2>/dev/null)"
+  enabled="$(jq -r '.Periodic.Enabled // false' <<<"$out" 2>/dev/null)"
+  if [ "$status" != "running" ]; then
+    echo "Nomad periodic job $job has status '${status:-unknown}' (expected running)"
+    return 1
+  fi
+  if [ "$stop" = "true" ]; then
+    echo "Nomad periodic job $job is stopped"
+    return 1
+  fi
+  if [ "$enabled" != "true" ]; then
+    echo "Nomad periodic job $job periodic schedule is not enabled"
+    return 1
+  fi
+  return 0
+}
+
 check_path_unit() {
   local p="$1"
   if [ "$(systemctl --user is-active "$p" 2>/dev/null)" != "active" ]; then
@@ -624,16 +690,38 @@ run_watchdog() {
     transition nic bad "$reason — auto-remediation: $fix"
   fi
   local t
-  for t in "${WATCHED_TIMERS[@]}" "${WATCHED_PATHS[@]}"; do
-    if [[ "$BACKFILL_SUPPRESSED" == *" $t "* ]] && [ -e "$HEARTWOOD_BACKFILL_LOCK" ]; then
-      log "unit $t check suppressed — heartwood backfill holds $HEARTWOOD_BACKFILL_LOCK"
-      continue
-    fi
-    local check=check_timer
-    [[ "$t" == *.path ]] && check=check_path_unit
-    if reason="$(confirm "$check" "$t")"; then transition "timer-$t" ok  "unit $t healthy again"
-    else                                       transition "timer-$t" bad "$reason"; fi
-  done
+  if [ "$PERIODIC_RUNTIME" = "nomad" ]; then
+    for t in "${WATCHED_NOMAD_PERIODIC[@]}"; do
+      if [[ "$BACKFILL_SUPPRESSED" == *" $t "* ]] && [ -e "$HEARTWOOD_BACKFILL_LOCK" ]; then
+        log "Nomad job $t check suppressed — heartwood backfill holds $HEARTWOOD_BACKFILL_LOCK"
+        continue
+      fi
+      if reason="$(confirm check_nomad_periodic "$t")"; then
+        transition "nomad-$t" ok "Nomad periodic job $t healthy again"
+      else
+        transition "nomad-$t" bad "$reason"
+      fi
+    done
+    for t in "${WATCHED_PATHS[@]}"; do
+      if [[ "$BACKFILL_SUPPRESSED" == *" $t "* ]] && [ -e "$HEARTWOOD_BACKFILL_LOCK" ]; then
+        log "unit $t check suppressed — heartwood backfill holds $HEARTWOOD_BACKFILL_LOCK"
+        continue
+      fi
+      if reason="$(confirm check_path_unit "$t")"; then transition "timer-$t" ok  "unit $t healthy again"
+      else                                             transition "timer-$t" bad "$reason"; fi
+    done
+  else
+    for t in "${WATCHED_TIMERS[@]}" "${WATCHED_PATHS[@]}"; do
+      if [[ "$BACKFILL_SUPPRESSED" == *" $t "* ]] && [ -e "$HEARTWOOD_BACKFILL_LOCK" ]; then
+        log "unit $t check suppressed — heartwood backfill holds $HEARTWOOD_BACKFILL_LOCK"
+        continue
+      fi
+      local check=check_timer
+      [[ "$t" == *.path ]] && check=check_path_unit
+      if reason="$(confirm "$check" "$t")"; then transition "timer-$t" ok  "unit $t healthy again"
+      else                                       transition "timer-$t" bad "$reason"; fi
+    done
+  fi
   if reason="$(check_backup_age)"; then transition backup-age ok "a fresh backup snapshot exists again"
   else                                   transition backup-age bad "$reason"; fi
   if reason="$(check_restore_test_age)"; then transition restore-test-age ok "the backup restore test passed recently again"
@@ -660,16 +748,28 @@ cmd="${1:-}"; [ "$#" -gt 0 ] && shift
 case "$cmd" in
   failure)
     unit="${1:-unknown.unit}"
+    logfile="${2:-}"
     if count="$(failure_gate "$unit")"; then
-      # Compact tail of the failed unit's journal (user-scope units). Trimmed for Discord.
-      logs="$(journalctl --user -u "$unit" -n 25 --no-pager -o cat 2>/dev/null | tail -c 1200)"
+      if [ -n "$logfile" ] && [ -r "$logfile" ]; then
+        logs="$(tail -n 25 "$logfile" 2>/dev/null | tail -c 1200)"
+      else
+        # Compact tail of the failed unit's journal (user-scope units). Trimmed for Discord.
+        logs="$(journalctl --user -u "$unit" -n 25 --no-pager -o cat 2>/dev/null | tail -c 1200)"
+      fi
       recur=""
       [ "$count" -gt 1 ] && recur=" — still failing ($count failures since first page)"
-      post "🔴 **astra unit FAILED**$recur — \`$unit\` on $HOST
+      if [[ "$unit" == *.service ]]; then
+        inspect="systemctl --user status $unit"
+        label="astra unit FAILED"
+      else
+        inspect="nomad job status -namespace=$NOMAD_NAMESPACE $unit"
+        label="astra job FAILED"
+      fi
+      post "🔴 **${label}**$recur — \`$unit\` on $HOST
 \`\`\`
-${logs:-<no journal output captured>}
+${logs:-<no output captured>}
 \`\`\`
-Inspect: systemctl --user status $unit"
+Inspect: ${inspect}"
     fi
     ;;
   watchdog) run_watchdog ;;

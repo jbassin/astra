@@ -84,17 +84,21 @@ COPY dagster/migrate_sessions.py ./
 COPY dagster/automation_preflight.py dagster/adopt_held_sessions.py ./
 
 # DAGSTER_HOME holds the instance config (dagster.yaml) + the workspace file.
+# The Compose runtime uses /opt/dagster/home (InstanceOnlyDockerRunLauncher); the Nomad
+# runtime sets DAGSTER_HOME=/opt/dagster/nomad (NomadRunLauncher).
 ENV DAGSTER_HOME=/opt/dagster/home
-RUN mkdir -p "$DAGSTER_HOME"
+RUN mkdir -p "$DAGSTER_HOME" /opt/dagster/nomad
 COPY dagster/dagster.yaml dagster/workspace.yaml "$DAGSTER_HOME"/
+COPY dagster/dagster-nomad.yaml /opt/dagster/nomad/dagster.yaml
+COPY dagster/workspace.yaml /opt/dagster/nomad/workspace.yaml
 
 # The compose services run this image as user 1000:1000 (host repo owner) so pipeline
 # writes into the bind-mounted data dirs land host-owned (matching the other astra
 # containers). The run worker writes compute logs / local artifact storage under
-# /opt/dagster/home/storage and needs a writable HOME — chown the whole /opt/dagster tree
-# (home + the app cwd) to 1000 and point HOME there. /opt/venv + the editable /repo
+# $DAGSTER_HOME/storage and needs a writable HOME — chown the whole /opt/dagster tree
+# (home + nomad + the app cwd) to 1000 and point HOME there. /opt/venv + the editable /repo
 # sources stay root-owned/world-readable: the runtime only writes data paths from
 # config.kdl, all of which are bind mounts (deploy/docker-compose.yml).
 ENV HOME=/opt/dagster/home
-RUN mkdir -p "$DAGSTER_HOME/storage" \
+RUN mkdir -p "$DAGSTER_HOME/storage" /opt/dagster/nomad/storage \
     && chown -R 1000:1000 /opt/dagster /opt/deno
