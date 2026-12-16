@@ -12,7 +12,7 @@ one."
 **Why:** asking per step stalls work on decisions he has already made.
 
 **How to apply:** for routine live infrastructure work that carries out an agreed plan (`just
-deploy`, edge edits plus `just caddy-reload`, installing or removing systemd units, image rebuilds,
+deploy`, Nomad job updates/restarts, Traefik/OpenTofu edits in `/ruby/data/infra`, image rebuilds,
 pruning dangling images and build cache, pushing green commits), state the step in one line as you
 run it and proceed. Money and published content still follow [[flag-paid-live-actions]].
 Irreversible data loss (dropping a volume or database, `prune -a` on the shared daemon) needs an

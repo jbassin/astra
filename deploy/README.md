@@ -1,9 +1,10 @@
 # deploy/ — astra runtime substrate
 
-One compose file runs the whole substrate (roadmap Decision H): **Dagster** (pipeline control plane)
-+ **SigNoz** (observability — the single pane) + the services. The edge is the shared host Caddy. SigNoz
-is vendored under `signoz/` (pinned **v0.129.0** / otel-collector **v0.144.5**) and `include`d into the
-top-level compose; its published ports are remapped into the astra **10350–10399** range.
+Production runs on **Nomad** (namespace `astra`, specs in `/ruby/data/infra/jobs/astra/`) behind
+**Traefik v3** (Consul Catalog + Cloudflare DNS-01 wildcard TLS), with secrets in **OpenBao**
+(`secret/astra/*`), **Dagster** (+ `NomadRunLauncher`) as the pipeline control plane, and **SigNoz**
+as the observability pane. `deploy/docker-compose.yml` remains the image build manifest (and local
+Compose fallback); SigNoz is vendored under `signoz/` (pinned **v0.129.0** / otel-collector **v0.144.5**).
 
 ## Deploy
 
@@ -17,10 +18,12 @@ just deploy --dry-run          # checks only; prints the compose command
 
 `just deploy` (`deploy.sh`; `just up` is an alias) builds only from the deploy checkout
 `/ruby/data/astra-deploy` at a **pushed** commit, never from a developer tree, so push first. It takes a
-deploy lock, decrypts the SOPS secrets on the host and passes them as env, and labels every built
-image with the commit (`org.opencontainers.image.revision`). History and the per-service live sha are
-under `/ruby/data/astra-state/deploy/`; the header of `deploy.sh` has the details. Do not run a bare
-`docker compose up`: it starts every service with empty secrets.
+deploy lock, builds images labeled with the commit (`org.opencontainers.image.revision`), pushes them
+to the local registry (`127.0.0.1:5000`), and rolls the matching Nomad jobs using the scoped
+`astra-deployer` token (`~/.config/astra/nomad-deployer.env`, or Nomad Workload Identity for bot
+deploys). Nomad injects OpenBao secrets via `vault {}` templates. History and the per-service live sha
+are under `/ruby/data/astra-state/deploy/`; the header of `deploy.sh` has the details. Do not run a
+bare `docker compose up` in production.
 
 Every Node service builds from one file, `node.Dockerfile`; its compose `build.args` pick the app
 (`APP`), the baked datasets (`CONTENT`) and the OS layer (`RUNTIME`: ffmpeg for orator, Chromium

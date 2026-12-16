@@ -74,7 +74,7 @@ and don't write scope, spec or research documents or decision IDs by default.
    pipeline's published output and the wiki, live clone `/ruby/data/astra-state/astra-data`); they
    never run git in this repo.
 7. **Live steps.** Routine live infrastructure work that carries out an agreed plan needs no approval:
-   `just up`, edge edits with `just caddy-reload`, installing or removing systemd units, image rebuilds,
+   `just deploy`, Nomad job updates/restarts, OpenTofu/Traefik routing updates in `/ruby/data/infra`, image rebuilds,
    pruning dangling images and build cache, and pushing and merging green pull requests. State each step in one line as you
    run it. Before rebuilding Dagster, check for in-flight runs. Spending money or replacing published
    content (TTS renders, episodes, snapshots) gets an explicit flag first. Irreversible data loss
@@ -101,7 +101,7 @@ emergency with `--no-verify`.
 3. **KDL at the edges.** Parse KDL and validate into Pydantic or Zod immediately.
 4. **All LLM calls** go through `libs/py/llm`; never call a provider SDK directly.
 5. **Frontends follow strider**: build-time content, generated modules, route loaders, served as SSR
-   Compose services behind Caddy.
+   Nomad services behind Traefik.
 6. **Preserve identity keys.** `player_id` integers are foreign keys; carry them verbatim.
 7. **Runtime data never lives in a checkout.** It lives under `/ruby/data/astra-state`; published
    datasets live in the `astra-data` repo; production builds only from `/ruby/data/astra-deploy` via

@@ -19,35 +19,31 @@ Contents: [after a reboot](#after-a-reboot) · [certificates](#certificates-expi
 A long-uptime host collects boot paths that never ran. Sweep them before trusting "the containers
 look healthy".
 
-1. List errors and failed units:
+1. Check HashiStack control plane and failed units:
    ```sh
    journalctl -b -p err --no-pager | tail -50
-   systemctl --failed; systemctl --user --failed
+   systemctl is-active consul openbao nomad docker tailscaled
+   systemctl --failed
    ```
-2. Check that the Docker services came back: `docker ps --format '{{.Names}} {{.Status}}' | sort`.
+2. Check that Nomad jobs and allocations came back: `nomad job status -namespace=astra` (and
+   `cd /ruby/data/infra && just status`).
 3. Check the edge and a certificate: `curl -sI https://akasha.iridi.cc | head -1`. If TLS fails, see
    [certificates](#certificates-expired-or-not-renewing).
 4. Check the Drive mount (from a real shell, not the Claude sandbox):
    `findmnt /ruby/data/home/drive`. If it is missing, see [Drive mount](#drive-fuse-mount-down).
-5. Check the host timers are armed: `systemctl --user list-timers --no-pager`.
+5. Check the periodic Nomad jobs are armed: `nomad job status -namespace=astra` (look for `running (periodic)`).
 
 ## Certificates expired or not renewing
 
-The edge reads the Cloudflare token from the root drop-in
-`/etc/systemd/system/caddy.service.d/cf-token.conf` (an `EnvironmentFile`). Renewal jobs keep the
-token they started with, so a `just caddy-reload` cannot repair renewals that started without it;
-only a process restart does.
+Traefik v3 (Nomad `platform` namespace, `/ruby/data/infra/jobs/platform/traefik.nomad.hcl`) manages
+the wildcard `*.iridi.cc` certificate via Cloudflare DNS-01, reading `CF_DNS_API_TOKEN` from OpenBao
+(`secret/platform/shared/cloudflare`).
 
-1. Look for ACME errors: `journalctl -u caddy --since -1d | grep -i -E 'acme|renew|6003' | tail`.
-   Cloudflare error `6003 Invalid request headers` means the placeholder token.
-2. Make sure `/etc/caddy-cf.env` exists and holds `CF_API_TOKEN` (root, mode 600).
-3. Restart the edge (sudo, Josh): `sudo systemctl restart caddy`.
-4. Re-apply astra's sites: `just caddy-reload`.
-5. Verify an expiry date:
+1. Look for ACME errors in Traefik logs: `nomad alloc logs -namespace=platform -job traefik | grep -i -E 'acme|cert|cloudflare|error' | tail`.
+2. Verify OpenBao is unsealed and healthy: `bao status` (auto-unseals via GCP Cloud KMS).
+3. Restart Traefik if a renewal is wedged: `nomad job restart -namespace=platform -on-error=fail traefik`.
+4. Verify an expiry date:
    `echo | openssl s_client -connect akasha.iridi.cc:443 -servername akasha.iridi.cc 2>/dev/null | openssl x509 -noout -enddate`.
-
-The `(astra_site)` snippet in `sites.caddyfile` sets `propagation_timeout -1`, because the wildcard
-`CNAME` makes Caddy's DNS propagation check fail.
 
 ## Drive FUSE mount down
 
@@ -70,7 +66,7 @@ run, so nothing is lost.
      -secret "$(sed -n 's/^client_secret=//p' ~/.gdfuse/default/config)"
    sudo systemctl restart gdrive.service
    ```
-5. Pull any waiting recordings now: `systemctl --user start craig-sync.service`.
+5. Pull any waiting recordings now: `nomad job periodic force -namespace=astra craig-sync`.
 
 The watchdog's sudo rules are installed once with `just alert-sudoers-install`.
 
@@ -89,21 +85,21 @@ duplex).
 ## Deploy failed or rollback
 
 `just deploy` prints an exit code; the header of `deploy/deploy.sh` explains each one (3 lock busy,
-4 target not pushed, 5 deploy checkout dirty, 6 SOPS decrypt failed, 7 compose failed, 8 astra-data
+4 target not pushed, 5 deploy checkout dirty, 6 OpenBao/credentials failed, 7 deploy/Nomad failed, 8 astra-data
 clone missing, 9 host tooling sync failed or its lock busy, 10 started but not healthy, 11 skipped:
 that build already failed at this code and data).
 
-1. See what is live: `docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' astra-codex`
-   (any container), or `tail /ruby/data/astra-state/deploy/history.jsonl`.
-2. On exit 10 the deploy has printed the failing containers, their last log lines and the rollback
-   command. Nothing was rolled back; the new containers keep running until you act.
+1. See what is live: `nomad job status -namespace=astra <job>`, or
+   `tail /ruby/data/astra-state/deploy/history.jsonl`.
+2. On a failed Nomad deployment, Nomad rolls back services with `auto_revert = true` automatically
+   and prints allocation logs via `nomad alloc logs -namespace=astra <alloc>`.
 3. Roll back to an older pushed commit: `just deploy --sha <sha> [service...]`. That pins
    production: later deploys without `--sha`, the bots' included, build the pinned sha and warn.
    After the fix is on `main`, unpin with `just deploy --sha origin/main`.
 4. Dry-run the checks without building: `just deploy --dry-run`.
-5. Never run a bare `docker compose up`: services start without secrets and the fail-closed ones
-   crash-loop. Use `just deploy <service>`; `just deploy --restart <service>` restarts without a
-   build.
+5. Use `just deploy <service>` (or `just deploy --restart <service>` to restart without a build).
+   Never run a bare `docker compose up` in production — Nomad owns the live containers and injects
+   OpenBao secrets via `vault {}` templates.
 
 ## Disk full
 
@@ -132,36 +128,38 @@ Snapshots are under `/ruby/data/plex/data/astra-backups/` (`latest` is the newes
    and `just deploy weal-bot`. The orator and dagster databases work the same way.
 3. State: `rsync -a /ruby/data/plex/data/astra-backups/latest/state/<dir>/ /ruby/data/astra-state/<dir>/`
    (for example `audio/orator`).
-4. Alert rules: re-create the `discord-ops` channel first, from the SOPS key
-   `alert_discord_webhook_url` (Slack type, URL plus `/slack`), then
+4. Alert rules: re-create the `discord-ops` channel first, from the OpenBao secret
+   `secret/astra/shared/alerts#alert_discord_webhook_url` (Slack type, URL plus `/slack`), then
    `just signoz-rules-apply --yes`, which creates every rule in `deploy/signoz/rules/` (git is
    their source of truth; the snapshot's copy is the fallback).
 5. Take a fresh snapshot: `just backup-now`.
 
 ## Alerting checks
 
-Three paths page the Discord ops channel: the SigNoz rules in `deploy/signoz/rules/`, `astra-alert@`
-for failed host units, and the watchdog for silent absence. The SigNoz rules for certificates,
-container health, the Dagster daemon and data freshness read the textfile `just host-metrics`
-writes (`astra-metrics.timer`, every 2 minutes); each rule's description says what it means.
-"astra smoke check failing" reads the live smoke check (`just smoke`, `astra-smoke.timer`,
-every 10 minutes): `journalctl --user -u astra-smoke.service -n 30` names each failed check
-and why, and `just smoke` re-runs it by hand.
+Three paths page the Discord ops channel: the SigNoz rules in `deploy/signoz/rules/`,
+`deploy/nomad-periodic-run.sh` calling `alert-notify.sh` on periodic Nomad job failures, and the
+watchdog for silent absence. The SigNoz rules for certificates, container health, the Dagster daemon
+and data freshness read the textfile `just host-metrics` writes (Nomad periodic `astra-metrics`,
+every 2 minutes); each rule's description says what it means.
+"astra smoke check failing" reads the live smoke check (`just smoke`, Nomad periodic `astra-smoke`,
+every 10 minutes): `nomad job status -namespace=astra astra-smoke` / `nomad alloc logs` names each
+failed check and why, and `just smoke` re-runs it by hand.
 
 1. Send a test page: `deploy/systemd/alert-notify.sh test`.
 2. Run the watchdog without paging:
    `XDG_STATE_HOME=$(mktemp -d) ALERT_DRY_RUN=1 deploy/systemd/alert-notify.sh watchdog`.
-3. After editing a unit file, reinstall: `just units-install alert` (watchdog and alert
-   units) or `just units-install backup` (`just units-install` with no group does all of them).
-4. Turn off the watchdog's self-repair for an investigation: set `WATCHDOG_REMEDIATE=0` in a
-   drop-in for `astra-watchdog.service`.
+3. Periodic job specs live in `/ruby/data/infra/jobs/astra/*.nomad.hcl`; apply edits with
+   `nomad job run <file>`.
+4. Turn off the watchdog's self-repair for an investigation: set `WATCHDOG_REMEDIATE=0` in
+   `/ruby/data/infra/jobs/astra/astra-watchdog.nomad.hcl` and re-run it.
 5. Change a SigNoz rule in git, not in the UI: edit its file in `deploy/signoz/rules/` (named after
    its `alert`), merge, then `just signoz-rules-apply` (a dry run that prints the plan) and
    `just signoz-rules-apply --yes`. `just signoz-rules-check` compares read-only; the watchdog
    pages on drift. To keep a rule made in the UI, `just signoz-rules-export` and commit it.
 6. A watchdog page about backup age, restore-test age or entity drift names its fix. For a stale
-   backup, read `systemctl --user status astra-backup.service`; for the restore test, run
-   `just backup-restore-test`; for drift, re-seed `entity.kdl` and commit it in the astra-data clone.
+   backup, inspect `nomad job status -namespace=astra astra-backup`; for the restore test, run
+   `nomad job periodic force -namespace=astra astra-restore-test` (or `just backup-restore-test`);
+   for drift, re-seed `entity.kdl` and commit it in the astra-data clone.
 7. Check the whole host read-only: `just doctor`.
 
 ## Pipeline partition failed
