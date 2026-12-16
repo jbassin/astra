@@ -118,7 +118,11 @@ HEALTH_TIMEOUT="${DEPLOY_HEALTH_TIMEOUT:-180}"
 # Runtime: `nomad` on production saffron when /ruby/data/infra/jobs/astra exists, `compose`
 # elsewhere (and in tests). Override explicitly with ASTRA_DEPLOY_RUNTIME=nomad|compose.
 NOMAD_JOBS_DIR="${ASTRA_NOMAD_JOBS_DIR:-/ruby/data/infra/jobs/astra}"
-NOMAD_ENV_FILE="${ASTRA_NOMAD_ENV_FILE:-/ruby/data/infra/bootstrap/.bootstrap-secrets/env.sh}"
+# Scoped least-privilege Nomad deployer token (namespace=astra only), synced from OpenBao
+# via `just -f /ruby/data/infra/justfile sync-astra-deployer-token`. When running inside a
+# Nomad allocation with Workload Identity (e.g. linguist-commit / heartwood-request),
+# load_nomad_env prefers ${NOMAD_SECRETS_DIR}/nomad_token over this file.
+NOMAD_ENV_FILE="${ASTRA_NOMAD_ENV_FILE:-$HOME/.config/astra/nomad-deployer.env}"
 NOMAD_REGISTRY="${ASTRA_NOMAD_REGISTRY:-127.0.0.1:5000/astra}"
 if [ -z "${ASTRA_DEPLOY_RUNTIME:-}" ]; then
   if [ "$DEPLOY_ROOT" = "/ruby/data/astra-deploy" ] && [ -d "$NOMAD_JOBS_DIR" ] && command -v nomad >/dev/null 2>&1; then
@@ -463,12 +467,18 @@ fi
 # --- Nomad runtime helpers ----------------------------------------------------------------
 
 load_nomad_env() {
-  if [ -z "${NOMAD_TOKEN:-}" ] && [ -r "$NOMAD_ENV_FILE" ]; then
+  if [ -z "${NOMAD_TOKEN:-}" ] && [ -n "${NOMAD_SECRETS_DIR:-}" ] && [ -r "$NOMAD_SECRETS_DIR/nomad_token" ]; then
+    NOMAD_TOKEN="$(tr -d '[:space:]' <"$NOMAD_SECRETS_DIR/nomad_token")"
+    export NOMAD_TOKEN
+    if [ -z "${NOMAD_ADDR:-}" ] && [ -S "$NOMAD_SECRETS_DIR/api.sock" ]; then
+      export NOMAD_ADDR="unix://${NOMAD_SECRETS_DIR}/api.sock"
+    fi
+  elif [ -z "${NOMAD_TOKEN:-}" ] && [ -r "$NOMAD_ENV_FILE" ]; then
     # shellcheck disable=SC1090
     source "$NOMAD_ENV_FILE"
   fi
   export NOMAD_ADDR="${NOMAD_ADDR:-http://127.0.0.1:4646}"
-  [ -n "${NOMAD_TOKEN:-}" ] || die 6 "NOMAD_TOKEN is unset and $NOMAD_ENV_FILE is unreadable"
+  [ -n "${NOMAD_TOKEN:-}" ] || die 6 "NOMAD_TOKEN is unset and $NOMAD_ENV_FILE is unreadable (run: just -f /ruby/data/infra/justfile sync-astra-deployer-token)"
 }
 
 # Map a compose service name to its Nomad job file basename (without .nomad.hcl).
@@ -507,7 +517,7 @@ if [ "$mode" = restart ]; then
       job="$(nomad_job_for_service "$s")"
       [ -z "${seen_jobs[$job]:-}" ] || continue
       seen_jobs[$job]=1
-      nomad job restart -namespace=astra "$job" || die 7 "nomad job restart failed for $job"
+      nomad job restart -on-error=fail -namespace=astra "$job" || die 7 "nomad job restart failed for $job"
     done
     log "restarted ${services[*]} via Nomad"
     exit 0
