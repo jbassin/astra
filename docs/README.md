@@ -12,7 +12,7 @@ The living docs. Each describes the current state; history lives in git and in
 
 Elsewhere:
 
-- [`CLAUDE.md`](../CLAUDE.md) — rules for agents and the work process.
+- [`AGENTS.md`](../AGENTS.md) — rules for agents and the work process.
 - [`CONTRIBUTING.md`](../CONTRIBUTING.md) — the short entry point for contributors.
 - Each app's `README.md` — what it is, how to operate it, its traps.
 - [`deploy/README.md`](../deploy/README.md) — deploy, data root, ports, backups.

@@ -1,6 +1,6 @@
 """OTel init shim for astra Python apps — traces + metrics + logs → the SigNoz collector.
 
-Standing principle (CLAUDE.md): *telemetry from day one*. The logging handler is attached to
+Standing principle (AGENTS.md): *telemetry from day one*. The logging handler is attached to
 the ``astra`` logger namespace, so ``logging.getLogger("astra.<sub>")`` records export to
 SigNoz (third-party log noise is left out).
 

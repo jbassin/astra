@@ -1,7 +1,7 @@
 # Development
 
 How to set up, check, test and extend astra. The process rules (planning, slices, review, live
-steps) are in [`CLAUDE.md`](../CLAUDE.md) under "How work gets done"; this file is the toolchain
+steps) are in [`AGENTS.md`](../AGENTS.md) under "How work gets done"; this file is the toolchain
 and its traps.
 
 ## Setup

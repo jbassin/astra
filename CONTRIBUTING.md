@@ -6,7 +6,7 @@ else lives in one place each:
 | You need | Read |
 |---|---|
 | Setup, commands, toolchains, conventions, adding an app, traps | [`docs/development.md`](docs/development.md) |
-| How work is planned, sliced, reviewed and shipped | [`CLAUDE.md`](CLAUDE.md), "How work gets done" |
+| How work is planned, sliced, reviewed and shipped | [`AGENTS.md`](AGENTS.md), "How work gets done" |
 | What runs where | [`docs/architecture.md`](docs/architecture.md) |
 | What is in flight and what is open | [`docs/now.md`](docs/now.md), [`docs/backlog.md`](docs/backlog.md) |
 | Why a decision was made | [`docs/adr/`](docs/adr/README.md) |
