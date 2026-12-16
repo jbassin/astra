@@ -18,8 +18,8 @@
     {
       "customType": "regex",
       "description": "The uv pin in the CI setup action, kept in step with mise.toml",
-      "managerFilePatterns": ["/^\\.github/actions/setup-uv/action\\.yml$/"],
-      "matchStrings": ["version: \"(?<currentValue>[^\"]+)\""],
+      "managerFilePatterns": ["/^\\.forgejo/actions/setup-uv/action\\.yml$/"],
+      "matchStrings": ["UV_VERSION: \"(?<currentValue>[^\"]+)\""],
       "depNameTemplate": "uv",
       "packageNameTemplate": "astral-sh/uv",
       "datasourceTemplate": "github-releases"
@@ -27,8 +27,8 @@
     {
       "customType": "regex",
       "description": "The just pin in the CI setup action, kept in step with mise.toml",
-      "managerFilePatterns": ["/^\\.github/actions/setup-just/action\\.yml$/"],
-      "matchStrings": ["just-version: \"(?<currentValue>[^\"]+)\""],
+      "managerFilePatterns": ["/^\\.forgejo/actions/setup-just/action\\.yml$/"],
+      "matchStrings": ["JUST_VERSION: \"(?<currentValue>[^\"]+)\""],
       "depNameTemplate": "just",
       "packageNameTemplate": "casey/just",
       "datasourceTemplate": "github-releases"

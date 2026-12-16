@@ -1,6 +1,6 @@
 # astra task runner: a thin, grouped index. Sections, in order:
 #   dev            the developer entry point (bootstrap, check, fix, test, ci, dev)
-#   ci jobs        one recipe per CI job; .github/workflows/ci.yml calls the same recipes
+#   ci jobs        one recipe per CI job; .forgejo/workflows/ci.yml calls the same recipes
 #   host paths     the paths and tools the ops recipes pass to astra-ops
 #   deploy         the Docker stack (deploy/deploy.sh) and the host doctor
 #   host units     the systemd user units, the watchdog's sudoers, craig-sync
@@ -58,7 +58,7 @@ fix:
 test: (_each "test" "py-test,ts-test")
 
 # scripts/ci.py's docstring has the detail. It reads the job list and the path filters from
-# .github/workflows/ci.yml, runs only the steps whose paths changed since the merge base with
+# .forgejo/workflows/ci.yml, runs only the steps whose paths changed since the merge base with
 # origin/main, runs them at once, and skips a step that already passed on this exact working
 # tree (so the pre-push hook doesn't repeat a run that just passed). `--all` runs every step;
 # `--list` prints the selection; `--jobs 1` runs one step at a time. Each step's output is in
@@ -68,6 +68,10 @@ test: (_each "test" "py-test,ts-test")
 # Run the CI steps this change needs, in parallel (the pre-push hook runs this).
 ci *flags:
     @uv run python scripts/ci.py "$@"
+
+# Create, check or rebase-merge Forgejo pull requests (`create`, `merge --auto`, `ship`, `status`).
+pr *args:
+    @uv run python scripts/forgejo_pr.py "$@"
 
 # `app` is the path under apps/, `<domain>/<role>`. The Python apps have no dev server:
 # they run as Dagster assets; test them with `uv run pytest apps/<domain>/py`.

@@ -27,7 +27,7 @@ just ci --all                # everything CI runs
   `just ci` on push.
 - Never commit a red lane. Commit each green slice on a short-lived branch.
 - `main` takes changes only through pull requests that pass `ci-ok`: push the branch, then
-  `gh pr create --fill && gh pr merge --auto --rebase`.
+  `just pr ship` (or `just pr create && just pr merge --auto`).
 - Local edits never ship: merge, then `just deploy [service...]` from the deploy checkout.
 - Config lives in `ontology/ontology-config/config.kdl`; secrets are SOPS references.
 - Every app wires telemetry to SigNoz in the process that runs it.

@@ -31,9 +31,12 @@ jobs:
       infra: ${{ steps.filter.outputs.infra }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          token: ''
           filters: |
             py:
               - 'apps/*/py/**'
@@ -55,7 +58,7 @@ jobs:
               - '.python-version'
               # Every job runs a `just <job>` recipe.
               - 'justfile'
-              - '.github/**'
+              - '.forgejo/**'
             ts:
               - 'apps/**'
               - 'libs/ts/**'
@@ -75,12 +78,12 @@ jobs:
               - 'tsconfig.base.json'
               - '.node-version'
               - 'justfile'
-              - '.github/**'
+              - '.forgejo/**'
             corpus:
               - 'fixtures/astra-data/akasha/content/**'
               - 'libs/ts/vellum-lang/**'
               - 'justfile'
-              - '.github/**'
+              - '.forgejo/**'
             # Both vellum-lang parsers and every committed .vellum document.
             vellumParity:
               - 'libs/py/vellum-lang/**'
@@ -91,7 +94,7 @@ jobs:
               - 'uv.lock'
               - 'pnpm-lock.yaml'
               - 'justfile'
-              - '.github/**'
+              - '.forgejo/**'
             # codex: the row-pitch drift guard needs a real Chromium, so it gets its own
             # pinned-container job.
             codex:
@@ -103,14 +106,14 @@ jobs:
               - 'libs/ts/config/**'
               - 'pnpm-lock.yaml'
               - 'justfile'
-              - '.github/**'
+              - '.forgejo/**'
             # The weal-engine crate (ADR 0027). Its committed wasm output is watched too, so
             # a hand edit there reruns the crate's tests alongside the always-on hash check.
             wealEngine:
               - 'libs/rust/**'
               - 'libs/ts/weal-engine/gen/**'
               - 'justfile'
-              - '.github/**'
+              - '.forgejo/**'
             # The deploy artifacts infra-check reads: compose, the edge sites, the systemd
             # units, every shell script and Dockerfile, and the lockfile (the Playwright pin).
             infra:
@@ -123,7 +126,7 @@ jobs:
               - '**/*.Dockerfile'
               - 'pnpm-lock.yaml'
               - 'justfile'
-              - '.github/**'
+              - '.forgejo/**'
 
   py-lint:
     needs: changes
@@ -131,7 +134,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-uv
       - run: just py-lint
 
   # Memory index budget and doc links (scripts/check_docs.py). Cheap, so no path filter.
@@ -139,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-uv
       - run: just docs-check
 
   # The homebrew store (apps/assay/py/homebrew) against its Pydantic model and canonical format.
@@ -149,7 +152,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-uv
       - run: just assay-store-check
 
   # Every generated ontology artifact matches its sources (being.canonical.json from
@@ -159,7 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-uv
       - run: just ontology-check
 
   py-typecheck:
@@ -168,7 +171,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-uv
       - run: just py-typecheck
 
   py-test:
@@ -177,7 +180,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-uv
       - run: just py-test
 
   # typecheck/build fan out with `pnpm -r --no-bail` (see the ts-typecheck recipe), so a failing
@@ -188,7 +191,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just ts-typecheck
 
   # Lint/format stay direct oxlint/oxfmt (no pnpm -r): the explicit globs in the root
@@ -199,7 +202,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just ts-lint
 
   ts-test:
@@ -208,7 +211,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just ts-test
 
   ts-build:
@@ -217,7 +220,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just ts-build
 
   # Every committed routeTree.gen.ts matches a fresh generation from its routes.
@@ -227,7 +230,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just routes-check
 
   # Every committed file under libs/ts/gothic/src/generated/ matches a fresh generation from the
@@ -238,7 +241,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just tokens-check
 
   # The `*.pg.test.ts` suites against a real Postgres: the migration runner
@@ -253,18 +256,16 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_PASSWORD: test
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -h 127.0.0.1"
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
     env:
-      ASTRA_TEST_DATABASE_URL: postgres://postgres:test@127.0.0.1:5432/postgres
+      ASTRA_TEST_DATABASE_URL: postgres://postgres:test@postgres:5432/postgres
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just pg-test
 
   # The akasha corpus structural gate: the TS reference parser asserts
@@ -277,7 +278,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just corpus-validate
 
   # Whole-corpus parser parity: the Python and TS vellum-lang produce the same metadata JSON
@@ -289,8 +290,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-uv
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just vellum-parity
 
   # The codex e2e suite (Playwright Test, apps/codex/web/e2e) in real Chromium: listing row
@@ -307,9 +308,9 @@ jobs:
     env:
       PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+      - run: apt-get update && apt-get install -y --no-install-recommends curl git ca-certificates
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-just
+      - uses: ./.forgejo/actions/setup-just
       - run: corepack enable && corepack install
       - run: pnpm install --frozen-lockfile
       - run: cd apps/codex/web && npx playwright install --with-deps chromium
@@ -317,7 +318,7 @@ jobs:
       # `${{ github.workspace }}` is the HOST path, not the container mount.
       - run: just codex-e2e
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
         with:
           name: codex-e2e-failures
           path: |
@@ -334,7 +335,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-just
+      - uses: ./.forgejo/actions/setup-just
       - run: cd libs/rust/weal-engine && rustup toolchain install
       - run: just weal-engine-rust
 
@@ -345,7 +346,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-just
+      - uses: ./.forgejo/actions/setup-just
       - run: just weal-engine-hash-check
 
   # Static checks of the deploy artifacts (deploy/tests/infra-check.sh): compose config, Caddy
@@ -358,8 +359,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-just
-      - run: just infra-check
+      - uses: ./.forgejo/actions/setup-just
+      - name: Run infra-check
+        run: |
+          if [ -d /ci-work ]; then
+            run_id="${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-$$"
+            work_dir="/ci-work/astra-${run_id}"
+            work_tmp="/ci-work/tmp-${run_id}"
+            trap 'rm -rf "$work_dir" "$work_tmp"' EXIT
+            mkdir -p "$work_dir" "$work_tmp"
+            cp -a . "$work_dir/"
+            cd "$work_dir"
+            TMPDIR="$work_tmp" INFRA_CHECK_HOST=host.docker.internal just infra-check
+          else
+            just infra-check
+          fi
 
   # Conventional Commits (commitlint.config.js extends @commitlint/config-conventional).
   # Pull requests lint base..head; pushes to main lint only the pushed range, so
@@ -370,7 +384,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-pnpm
       - name: Lint the pull request's commits
         if: github.event_name == 'pull_request'
         env:
@@ -402,7 +416,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-uv
       - name: Check the pull request's added lines
         if: github.event_name == 'pull_request'
         env:
@@ -433,8 +447,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/actions/setup-uv
-      - uses: ./.github/actions/setup-pnpm
+      - uses: ./.forgejo/actions/setup-uv
+      - uses: ./.forgejo/actions/setup-pnpm
       - run: just ratchet
 
   # The single status check branch protection will require. It needs every other
@@ -471,7 +485,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: .github/workflows/ci.yml
+          sparse-checkout: .forgejo/workflows/ci.yml
           sparse-checkout-cone-mode: false
       - name: Check that ci-ok needs every job in this workflow
         env:
@@ -479,7 +493,7 @@ jobs:
         run: |
           declared=$(awk '/^jobs:/ { in_jobs = 1; next }
             in_jobs && /^  [A-Za-z0-9_-]+:/ { sub(/^  /, ""); sub(/:.*/, ""); print }' \
-            .github/workflows/ci.yml | grep -vx ci-ok | sort)
+            .forgejo/workflows/ci.yml | grep -vx ci-ok | sort)
           needed=$(jq -r 'keys[]' <<<"$NEEDS" | sort)
           missing=$(comm -23 <(echo "$declared") <(echo "$needed") | paste -sd, -)
           if [ -n "$missing" ]; then

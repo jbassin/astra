@@ -1,0 +1,16 @@
+name: setup-just
+description: Install the pinned just (CI jobs run `just <job>` recipes from the root justfile).
+runs:
+  using: composite
+  steps:
+    # Keep in step with mise.toml's `just` pin.
+    - name: Ensure pinned just
+      shell: bash
+      env:
+        JUST_VERSION: "1.23.0"
+      run: |
+        if [ "$(just --version 2>/dev/null | awk '{print $2}')" = "$JUST_VERSION" ]; then
+          exit 0
+        fi
+        curl -fsSL "https://github.com/casey/just/releases/download/${JUST_VERSION}/just-${JUST_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+          | tar -xz -C /usr/local/bin just

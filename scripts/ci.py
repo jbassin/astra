@@ -1,11 +1,11 @@
-"""Local CI (`just ci`): the steps `.github/workflows/ci.yml` would run for this change, at once.
+"""Local CI (`just ci`): the steps `.forgejo/workflows/ci.yml` would run for this change, at once.
 
 Each CI job runs the `just` recipe of the same name, so this reads the job list and the path
 filters from ci.yml itself and can never disagree with it. Three things keep a run short:
 
 - Path filter. A job that ci.yml guards with `needs.changes.outputs.<filter>` runs only when a
   changed file matches that filter. The changed files are everything that differs from the
-  merge base with `--base` (committed, staged, unstaged and untracked). GitHub applies the
+  merge base with `--base` (committed, staged, unstaged and untracked). Forgejo applies the
   same filter to the pull request, and `ci-ok` there still gates the merge.
 - Parallel steps. The selected steps start together; a step named in `_AFTER` waits for the
   step that writes the files it reads.
@@ -41,7 +41,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+WORKFLOW = ROOT / ".forgejo" / "workflows" / "ci.yml"
 
 # Jobs in ci.yml that are plumbing, not a `just` recipe.
 _NOT_STEPS = {"changes", "ci-ok"}

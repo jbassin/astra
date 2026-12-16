@@ -70,10 +70,10 @@ and don't write scope, spec or research documents or decision IDs by default.
    lanes' `just <job>` recipes) before committing, and never commit a red lane; the pre-push hook
    runs `just ci`. `main` accepts changes only through pull requests that pass `ci-ok`
    ([ADR 0016](./docs/adr/0016-merge-model-auto-merge.md)). Work on a short-lived branch, push it,
-   then `gh pr create --fill` and `gh pr merge --auto --rebase`; GitHub merges when `ci-ok` passes
-   and deletes the branch. Don't build up unmerged work. Don't poll: check the pull request once,
+   then `just pr create` and `just pr merge --auto` (or `just pr ship`); Forgejo merges when `ci-ok` passes
+   and deletes the branch. Don't build up unmerged work. Don't poll: check the pull request once (`just pr status`),
    and if CI fails, fix the branch and push again. Admins can bypass the gate only by merging a pull
-   request (`gh pr merge --admin`), and only in a real emergency.
+   request (`just pr merge --admin`), and only in a real emergency.
    The bots (`linguist-commit`, heartwood) commit and push only the separate `astra-data` repo (the
    pipeline's published output and the wiki, live clone `/ruby/data/astra-state/astra-data`); they
    never run git in this repo.
@@ -89,7 +89,7 @@ and don't write scope, spec or research documents or decision IDs by default.
 
 ## Version control
 
-Plain git on GitHub with Conventional Commits (`type(scope): subject`, lower-case subject, body
+Plain git on self-hosted Forgejo (`https://git.iridi.cc/jbassin/astra`, push-mirrored to GitHub) with Conventional Commits (`type(scope): subject`, lower-case subject, body
 lines of at most 100 characters). Pull requests merge by rebase only, so each commit lands on `main`
 as written, but with a new SHA: after a merge, `git switch main && git pull --ff-only` and delete
 the local branch with `git branch -D`. The pre-commit hook format- and lint-checks staged files; the

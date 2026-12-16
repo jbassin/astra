@@ -30,7 +30,7 @@ just dev <domain>/<role>       # one TS app's dev server, e.g. just dev codex/we
 uv run pytest apps/<domain>/py # one Python app (they run as Dagster assets, no dev server)
 ```
 
-Each CI job in `.github/workflows/ci.yml` runs the `just` recipe of the same name, so `just ci`
+Each CI job in `.forgejo/workflows/ci.yml` runs the `just` recipe of the same name, so `just ci`
 runs the same commands. `just ci` (`scripts/ci.py`) reads the job list and the path filters from
 `ci.yml`, so it runs the steps CI would run for the files that differ from the merge base with
 `origin/main` (uncommitted and untracked files included), and it runs them at once: about 70
@@ -56,10 +56,10 @@ Dockerfile ones the same way (`# hadolint ignore=DLxxxx` under a comment that sa
   `ruff format --check` for Python. It never edits files; fix with `just fix` and stage the result.
 - **pre-push** runs `just ci` and saves its output (the summary and each failed step's full log)
   to `<git dir>/ci-last.log` (per worktree), so a blocked push can be read back without a rerun.
-- **GitHub** then gates `main` with the ruleset `main`: changes arrive only through pull requests
+- **Forgejo** then gates `main` with branch protection on `main`: changes arrive only through pull requests
   that pass `ci-ok`, merged by rebase, with no force pushes or deletion. Branches don't need to be
   current with `main`. Only admins can bypass it, and only by merging a pull request
-  (`gh pr merge --admin`). Auto-merge is on, and merged branches are deleted.
+  (`just pr merge --admin`). Auto-merge is on, and merged branches are deleted.
 - Bypass either only in a real emergency with `--no-verify`.
 
 Commit messages follow Conventional Commits; commitlint enforces a lower-case subject start and
@@ -72,7 +72,7 @@ Two disjoint workspaces share the tree. Apps live at `apps/<domain>/<role>/`
 TypeScript ones are `web`, `bot`, `overlay`, `render`, `controller` and portal's five parts. The
 location decides the lane, so neither workspace keeps a list of apps.
 
-**Pins.** uv 0.11.19 and just 1.23.0 (`mise.toml`, repeated in `.github/actions/setup-{uv,just}`);
+**Pins.** uv 0.11.19 and just 1.23.0 (`mise.toml`, repeated in `.forgejo/actions/setup-{uv,just}`);
 pnpm 10.34.4 (root `packageManager`, repeated in `mise.toml`); Node 24; Python 3.12 (production runs
 `python:3.12-slim`); ty `==0.0.51`; oxlint `^1.72.0`, oxfmt `^0.57.0`, oxlint-tsgolint `^0.24.0`;
 TypeScript 5; Rust 1.96.0 with wasm-bindgen-cli 0.2.127 and wasm-opt 124 (hard-pinned in
@@ -275,7 +275,7 @@ different directory than the source. What is still hand-maintained:
 6. A short `README.md`: what it is, where it runs, operations, traps. Check visual changes
    (CSS, pixi) in a real browser; no unit test sees them.
 7. A new CI path filter only if the app gets its own CI job (like `codex` or `wealEngine` in
-   `.github/workflows/ci.yml`); the `py` and `ts` lanes already watch `apps/*/py/**`,
+   `.forgejo/workflows/ci.yml`); the `py` and `ts` lanes already watch `apps/*/py/**`,
    `apps/*/tools/**` and `apps/**`.
 
 ## Traps

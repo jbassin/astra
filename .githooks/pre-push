@@ -1,7 +1,7 @@
 #!/bin/sh
 # astra pre-push gate: `just ci`, the CI steps this change needs (scripts/ci.py: the path
 # filters from ci.yml, run in parallel, commitlint over origin/main..HEAD), so a red commit
-# never reaches GitHub. A step that already passed on this exact working tree is not run
+# never reaches Forgejo. A step that already passed on this exact working tree is not run
 # again, so pushing straight after a green `just ci` takes about a second.
 #
 # Installed with the pre-commit hook (core.hooksPath = .githooks).

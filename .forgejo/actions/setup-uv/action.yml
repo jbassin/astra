@@ -1,0 +1,24 @@
+name: setup-uv
+description: Install just and a pinned uv, and sync the workspace from the frozen lockfile.
+runs:
+  using: composite
+  steps:
+    - uses: ./.forgejo/actions/setup-just
+    # Keep in step with mise.toml's `uv` pin (and dagster/Dockerfile's uv image).
+    # uv reads .python-version, so the venv is Python 3.12 like production.
+    - name: Ensure pinned uv and sync workspace
+      shell: bash
+      env:
+        UV_VERSION: "0.11.19"
+      run: |
+        if [ "$(uv --version 2>/dev/null | awk '{print $2}')" != "$UV_VERSION" ]; then
+          curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | env UV_INSTALL_DIR=/usr/local/bin sh
+        fi
+        if [ -d /ci-work ]; then
+          mkdir -p /ci-work/.cache/uv /ci-work/.cache/uv-python
+          export UV_CACHE_DIR=/ci-work/.cache/uv
+          export UV_PYTHON_INSTALL_DIR=/ci-work/.cache/uv-python
+          echo "UV_CACHE_DIR=/ci-work/.cache/uv" >> "$GITHUB_ENV"
+          echo "UV_PYTHON_INSTALL_DIR=/ci-work/.cache/uv-python" >> "$GITHUB_ENV"
+        fi
+        uv sync --frozen

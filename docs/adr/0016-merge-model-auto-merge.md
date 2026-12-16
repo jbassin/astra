@@ -10,12 +10,14 @@ Trunk-based direct pushes let red commits reach `main`. Branch protection was im
 
 ## Decision
 
-Work lands on short-lived branches merged with `gh pr merge --auto`, and `main` requires the `ci-ok` check.
+Work lands on short-lived branches merged with `just pr ship` (or `just pr create && just pr merge --auto`), and `main` requires the `ci-ok` check.
 
-Built 2026-10-23 as the repository ruleset `main` (id 25760339): a pull request is required (no
-approvals), `ci-ok` must pass, branches need not be current with `main`, rebase is the only merge
-method, and force pushes and deletion are blocked. The admin role may bypass only by merging a pull
-request, never by a direct push. Auto-merge and delete-branch-on-merge are on.
+Originally built 2026-10-23 as GitHub repository ruleset `main` (id 25760339), migrated 2026-12-16
+to self-hosted Forgejo (`git.iridi.cc/jbassin/astra`) branch protection on `main` (with GitHub kept
+as a push mirror): a pull request is required (no approvals), `ci-ok` must pass, branches need not
+be current with `main`, rebase is the only merge method, and force pushes and deletion are blocked.
+The admin role may bypass only by merging a pull request (`just pr merge --admin`), never by a
+direct push. Auto-merge and delete-branch-on-merge are on.
 
 ## Consequences
 

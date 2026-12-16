@@ -415,7 +415,7 @@ fi
 unset ASTRA_DEPLOY_LOCK_FD
 
 [ -d "$DEPLOY_ROOT/.git" ] ||
-  die 5 "$DEPLOY_ROOT is not a git checkout (create it: git clone git@github.com:jbassin/astra.git $DEPLOY_ROOT)"
+  die 5 "$DEPLOY_ROOT is not a git checkout (create it: git clone git@git.iridi.cc:jbassin/astra.git $DEPLOY_ROOT)"
 dgit() { git -C "$DEPLOY_ROOT" "$@"; }
 
 # --- codex needs a corpus release -------------------------------------------------------
@@ -675,7 +675,7 @@ init_artifacts
 # 6. The astra-data build context, for the services that bake the published datasets.
 if [ "$needs_data" = 1 ]; then
   [ -d "$CONTENT_REPO/.git" ] ||
-    die 8 "the astra-data clone $CONTENT_REPO is missing (git clone git@github.com:jbassin/astra-data.git $CONTENT_REPO)"
+    die 8 "the astra-data clone $CONTENT_REPO is missing (git clone git@git.iridi.cc:jbassin/astra-data.git $CONTENT_REPO)"
   data_sha="$(git -C "$CONTENT_REPO" rev-parse -q --verify 'HEAD^{commit}')" ||
     die 8 "$CONTENT_REPO has no commit to build from"
   data_ctx="$(mktemp -d "$STATE_DIR/astra-data-context.XXXXXX")"

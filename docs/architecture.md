@@ -39,7 +39,7 @@ flowchart LR
 | Secrets | OpenBao KV v2 (`secret/astra/*`): Nomad `vault {}` templates inject uppercase env vars into workloads; host CLIs use read-only AppRole `~/.config/astra/openbao-read.json` | `/ruby/data/infra/tofu/platform/openbao.tf`, `ontology/ontology-config/config.kdl` |
 | Observability | SigNoz (Nomad `astra` namespace) and its OTel collector (also scrapes HashiStack control-plane metrics) | `/ruby/data/infra/jobs/astra/signoz.nomad.hcl`, `deploy/signoz/` |
 | Periodic host jobs | Nomad periodic `raw_exec` batch jobs in namespace `astra` (wrapped by `deploy/nomad-periodic-run.sh`) | `/ruby/data/infra/jobs/astra/*.nomad.hcl`, `deploy/systemd/` scripts |
-| CI | GitHub Actions; every job runs the `just` recipe of the same name | `.github/workflows/ci.yml` |
+| CI | Forgejo Actions (`saffron-runner`); every job runs the `just` recipe of the same name | `.forgejo/workflows/ci.yml` |
 
 The containers share no flat network. Each joins only the Docker networks it needs: the Node
 apps share `telemetry` with the SigNoz collector, the Dagster services and run containers share
@@ -95,7 +95,7 @@ Postgres containers keep their own uid 70, and their data dirs must stay mode 07
 
 ## astra-data
 
-The pipeline's published datasets live in a separate public repo, `github.com/jbassin/astra-data`,
+The pipeline's published datasets live in a separate repo, `git.iridi.cc/jbassin/astra-data` (push-mirrored to GitHub),
 cloned at `/ruby/data/astra-state/astra-data` (`config.kdl` `data.content-root`): linguist
 transcripts, data and timeline; the mouthpiece episode catalog; the akasha wiki content and
 snapshot; heartwood's run ledger; the entity registry. The bots commit and push only there; nothing

@@ -89,12 +89,15 @@ check_edge() {
   ' <<<"$adapted" >"$scratch/edge.json" || return 1
 
   local name="astra-infra-check-edge-$$" port rc=0
-  docker run -d --rm --name "$name" -p 127.0.0.1::8080 -v "$scratch:/cfg:ro" \
+  local edge_host="${INFRA_CHECK_HOST:-127.0.0.1}"
+  local publish_ip="127.0.0.1"
+  if [ "$edge_host" != "127.0.0.1" ]; then publish_ip="0.0.0.0"; fi
+  docker run -d --rm --name "$name" -p "${publish_ip}::8080" -v "$scratch:/cfg:ro" \
     "$caddy_image" caddy run --config /cfg/edge.json >/dev/null || return 1
   port=$(docker port "$name" 8080/tcp | head -n1 | sed 's/.*://')
   local _
   for _ in $(seq 50); do
-    curl -s -o /dev/null "http://127.0.0.1:$port/" && break
+    curl -s -o /dev/null "http://${edge_host}:$port/" && break
     sleep 0.2
   done
 
@@ -103,7 +106,7 @@ check_edge() {
     local want=$1 host=$2 path=$3 got
     shift 3
     got=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" "$@" \
-      "http://127.0.0.1:$port$path")
+      "http://${edge_host}:$port$path")
     if [ "$got" != "$want" ]; then
       echo "edge: $host$path answered $got, want $want (${*:-no extra curl args})" >&2
       rc=1

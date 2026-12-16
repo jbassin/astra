@@ -44,7 +44,7 @@ def _run(changed: list[str] | None, passed: set[str] | None = None, *, everythin
         ("*.{js,mjs,cjs,ts,json}", "apps/codex/web/package.json", False),
         ("justfile", "justfile", True),
         ("justfile", "docs/justfile.md", False),
-        (".github/**", ".github/workflows/ci.yml", True),
+        (".forgejo/**", ".forgejo/workflows/ci.yml", True),
     ],
 )
 def test_a_filter_glob_matches_the_paths_picomatch_would(pattern, path, expected) -> None:

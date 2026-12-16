@@ -1,0 +1,27 @@
+name: setup-pnpm
+description: Install just, the pinned Node + pnpm, and dependencies from the frozen lockfile.
+runs:
+  using: composite
+  steps:
+    - uses: ./.forgejo/actions/setup-just
+    # Corepack reads package.json's packageManager pin; runner image ships Node from .node-version.
+    - name: Ensure pinned pnpm and install workspace
+      shell: bash
+      run: |
+        want_major="$(tr -d '[:space:]' < .node-version)"
+        got_major="$(node -p 'process.versions.node.split(".")[0]')"
+        if [ "$got_major" != "$want_major" ]; then
+          echo "::error::Expected Node ${want_major}.x (from .node-version), found $(node -v)"
+          exit 1
+        fi
+        if [ -d /ci-work ]; then
+          mkdir -p /ci-work/.cache/corepack /ci-work/.cache/pnpm-store
+          export COREPACK_HOME=/ci-work/.cache/corepack
+          echo "COREPACK_HOME=/ci-work/.cache/corepack" >> "$GITHUB_ENV"
+          pnpm_store_args=(--store-dir /ci-work/.cache/pnpm-store)
+        else
+          pnpm_store_args=()
+        fi
+        corepack enable
+        corepack install
+        pnpm install --frozen-lockfile "${pnpm_store_args[@]}"
