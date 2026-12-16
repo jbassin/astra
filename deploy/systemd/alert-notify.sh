@@ -123,8 +123,20 @@ FAILURE_DEBOUNCE_S="${FAILURE_DEBOUNCE_S:-3600}"
 
 log() { echo "alert-notify: $*" >&2; }
 
-# Decrypt the Discord webhook URL. Never echoed — only piped into curl.
-webhook() { SOPS_AGE_KEY_FILE="$AGE_KEY" sops -d --extract '["alert_discord_webhook_url"]' "$SECRETS" 2>/dev/null; }
+# Resolve the Discord webhook URL. Prefers OpenBao-injected file/env when running under
+# Nomad (ALERT_DISCORD_WEBHOOK_FILE rendered by Nomad vault template, or
+# ALERT_DISCORD_WEBHOOK_URL), falling back to SOPS for manual/systemd runs. Never echoed.
+webhook() {
+  if [ -n "${ALERT_DISCORD_WEBHOOK_FILE:-}" ] && [ -r "$ALERT_DISCORD_WEBHOOK_FILE" ]; then
+    tr -d '[:space:]' <"$ALERT_DISCORD_WEBHOOK_FILE"
+    return 0
+  fi
+  if [ -n "${ALERT_DISCORD_WEBHOOK_URL:-}" ]; then
+    printf '%s' "$ALERT_DISCORD_WEBHOOK_URL"
+    return 0
+  fi
+  SOPS_AGE_KEY_FILE="$AGE_KEY" sops -d --extract '["alert_discord_webhook_url"]' "$SECRETS" 2>/dev/null
+}
 
 # Bound a mount access WITHOUT ever `wait`-ing on it — a process blocked on a wedged FUSE
 # mount sits in uninterruptible D state, so `timeout`/SIGKILL can't reap it and would hang

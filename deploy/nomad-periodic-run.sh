@@ -64,7 +64,11 @@ if [ -z "$job_name" ] || [ "$#" -eq 0 ]; then
   exit 64
 fi
 
-# Standard host environment for user jbassin (Nomad raw_exec gives a minimal env).
+# Standard host environment for user jbassin (Nomad raw_exec inherits root's HOME=/root
+# unless overridden in the job spec, so resolve the invoking uid's real home dir).
+if [ -z "${HOME:-}" ] || [ "$HOME" = "/root" ] && [ "$(id -u)" -ne 0 ]; then
+  HOME="$(getent passwd "$(id -u)" | cut -d: -f6)"
+fi
 export HOME="${HOME:-/home/jbassin}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"

@@ -214,3 +214,11 @@ def test_nomad_periodic_wrapper_skips_on_lock_and_alerts_on_failure(tmp_path: Pa
     )
     assert recovered.returncode == 0
     assert not state_file.exists()
+
+
+def test_webhook_prefers_openbao_rendered_file_over_sops(tmp_path: Path) -> None:
+    wh = tmp_path / "alert-webhook.url"
+    wh.write_text("https://discord.example/api/webhooks/123/abc\n", encoding="utf-8")
+    r = _check(tmp_path, "webhook", ALERT_DISCORD_WEBHOOK_FILE=str(wh))
+    assert r.returncode == 0
+    assert r.stdout == "https://discord.example/api/webhooks/123/abc"
