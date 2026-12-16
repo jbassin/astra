@@ -7,7 +7,7 @@ Docker Compose; Caddy is the edge; OpenTelemetry feeds SigNoz.
 
 - **Vision:** [`ASTRA.md`](./ASTRA.md)
 - **Docs:** [`docs/`](./docs/README.md): architecture, development, runbook, now, backlog, ADRs
-- **Rules for agents:** [`CLAUDE.md`](./CLAUDE.md)
+- **Rules for agents:** [`AGENTS.md`](./AGENTS.md)
 
 ## Quickstart
 

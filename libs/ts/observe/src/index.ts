@@ -1,7 +1,7 @@
 /**
  * OTel for astra TypeScript services: traces, metrics and logs to the SigNoz collector.
  *
- * Standing principle (CLAUDE.md): *telemetry from day one*. A Node service never calls
+ * Standing principle (AGENTS.md): *telemetry from day one*. A Node service never calls
  * {@link initTelemetry} itself: its entry runs under `node --import @astra/observe/register`
  * (`./register.ts`), which installs the providers, HTTP and fetch instrumentation and the
  * shutdown flush before any app module evaluates. App code takes tracers, meters and

@@ -15,5 +15,5 @@ is live and what comes next is lost (Josh, 2026-10-28).
 
 **How to apply:** after each merge, deploy, live render or settled decision, ask what `now.md`
 ("In flight", "Next action", "Blocked or waiting") and the backlog should say now, and write it
-then. A long task keeps its plan checklist current the same way. The wrap-up in CLAUDE.md step 8
+then. A long task keeps its plan checklist current the same way. The wrap-up in AGENTS.md step 8
 then only tidies; see [[no-broken-commits]] for gating the docs commit.

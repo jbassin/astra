@@ -12,7 +12,7 @@ session keeps the planning, the review of each diff, the pull requests and the l
 sonnet agents for implementation". He gave no reason. He said it about the builder work; applying
 it to every implementation agent in astra is my reading.
 
-**How to apply:** pass `model: "sonnet"` on each implementing Agent call (CLAUDE.md, "How work
+**How to apply:** pass `model: "sonnet"` on each implementing Agent call (AGENTS.md, "How work
 gets done", step 4). Write the brief for a reader with no context: the goal, the design already
 decided, the files it owns and the ones it must leave alone, how to verify, and the hard rules.
 Read-only search and independent review agents are not covered by what he said.

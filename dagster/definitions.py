@@ -15,7 +15,7 @@ from astra_mouthpiece import assets as mouthpiece
 from astra_observe import get_logger, init_telemetry
 from astra_scribe import assets as scribe
 
-# Telemetry from day one (CLAUDE.md): every process that loads this code location — the
+# Telemetry from day one (AGENTS.md): every process that loads this code location — the
 # Dagster daemon and each run worker — installs the OTel providers here, so the pipeline's
 # spans, metrics, and logs actually flow to SigNoz (without this, the assets' instrumentation
 # is a no-op in the runtime). Idempotent; endpoint comes from config.kdl.

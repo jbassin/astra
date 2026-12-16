@@ -1,7 +1,7 @@
 # Runbook
 
 Recovery procedures, each as numbered steps with commands that exist today. Routine live steps
-need no approval ([CLAUDE.md](../CLAUDE.md) "Live steps"); paid steps and replacing published
+need no approval ([AGENTS.md](../AGENTS.md) "Live steps"); paid steps and replacing published
 content get a one-line flag first. Run host commands from the main checkout unless a step says
 otherwise; `just deploy` always builds from the deploy checkout.
 

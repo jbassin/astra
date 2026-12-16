@@ -1,8 +1,12 @@
-# CLAUDE.md
+# AGENTS.md
 
 astra is the campaign's live stack: a monorepo of Python (uv) for the data and LLM pipeline,
 TypeScript (pnpm) for the web servers and frontends, and one Rust crate (`libs/rust/weal-engine`),
-shipped as committed wasm. This file holds the rules; the detail lives in the docs it points to.
+shipped as committed wasm. Production runs on the host's HashiStack control plane in
+`/ruby/data/infra` (**Nomad** for services, periodic jobs, and Dagster runs; **OpenBao** for all
+secrets; **Consul** + **Traefik** for service discovery and `*.iridi.cc` TLS; **OpenTofu** for
+policies, roles, and namespaces — see `/ruby/data/infra/AGENTS.md`). This file holds the rules;
+the detail lives in the docs it points to.
 
 ## Read first
 

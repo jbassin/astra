@@ -4,7 +4,7 @@ Fails when:
 - thoughts/shared/memory/MEMORY.md exceeds its byte, entry or line budget;
 - a `[[name]]` wikilink in a memory file names no file in the memory directory;
 - a relative markdown link in a living doc points to a missing file. Living docs: docs/,
-  the root CLAUDE.md, CONTRIBUTING.md and README.md, every app, lib and deploy README, the
+  the root AGENTS.md, CONTRIBUTING.md and README.md, every app, lib and deploy README, the
   memory directory and the skills. The archive (thoughts/archive/) is history and is
   never checked.
 
@@ -31,7 +31,7 @@ FENCE = re.compile(r"^\s*(```|~~~)")
 
 
 def living_docs() -> list[Path]:
-    docs = [ROOT / "CLAUDE.md", ROOT / "CONTRIBUTING.md", ROOT / "README.md"]
+    docs = [ROOT / "AGENTS.md", ROOT / "CONTRIBUTING.md", ROOT / "README.md"]
     docs += sorted((ROOT / "docs").rglob("*.md"))
     docs += sorted(MEMORY_DIR.glob("*.md"))
     docs += sorted((ROOT / ".claude" / "skills").glob("*/SKILL.md"))

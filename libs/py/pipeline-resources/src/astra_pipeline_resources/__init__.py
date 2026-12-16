@@ -141,7 +141,7 @@ class PipelinePaths(dg.ConfigurableResource):
 
 
 class LlmResource(dg.ConfigurableResource):
-    """Builds the `astra_llm` client. All pipeline LLM calls go through it (CLAUDE.md)."""
+    """Builds the `astra_llm` client. All pipeline LLM calls go through it (AGENTS.md)."""
 
     def client(self, caller: str) -> LiteLLMClient:
         """A fresh client, with the OpenRouter key resolved into litellm's env first.
