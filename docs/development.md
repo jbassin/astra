@@ -12,7 +12,7 @@ just bootstrap               # uv sync, pnpm install, the codex guards' Chromium
 just doctor                  # read-only check: tool versions vs mise.toml, binds, units, certs
 ```
 
-`mise.toml` pins pnpm, uv, just, sops, deno, jq and the wasm tools. Python comes from
+`mise.toml` pins pnpm, uv, just, deno, jq and the wasm tools. Python comes from
 `.python-version` (3.12) and Node from `.node-version` (24). Rust (rustup reads the crate's
 `rust-toolchain.toml`) and tectonic 0.17.0 (`just book`) are not in `mise.toml`; install them by
 hand when you need them. Until mise is active in your shell, pyenv shims fail on a bare `python3`
@@ -164,8 +164,10 @@ See [`libs/rust/weal-engine/README.md`](../libs/rust/weal-engine/README.md).
   reader (a field read only through a computed name goes in its `ALLOWLIST`, with the reason). Loader tests use `fixtures/config/`, not the real file. Only the
   config libraries read the environment (the upper-cased secret override). Find the checkout with
   `find_repo_root()` / `findRepoRoot()` from the config libraries; don't write another walk-up.
-- **Secrets** are `ref="sops:KEY"` pointers in `config.kdl`; see
-  [ADR 0005](adr/0005-sops-secrets-injected-at-deploy.md). Read one with `SecretRef.require()`
+- **Secrets** are `ref="bao:<path>#<key>"` pointers into OpenBao KV v2 (`secret/astra/*`) in
+  `config.kdl`. Uppercase env vars injected by Nomad `vault {}` templates win first; local CLIs and
+  scripts fall back to OpenBao using the read-only AppRole credentials at
+  `~/.config/astra/openbao-read.json` (`$ASTRA_OPENBAO_CREDS`). Read one with `SecretRef.require()`
   (raises, naming the config key, when it is unset or blank) or `SecretRef.optional()` (unset or
   blank gives `None`/`undefined`). Don't wrap `resolve()` in app code.
 - **KDL at the edges.** Parse KDL and validate into Pydantic or Zod immediately; never pass raw KDL
@@ -189,7 +191,7 @@ See [`libs/rust/weal-engine/README.md`](../libs/rust/weal-engine/README.md).
   `dspy.LM` that skips them; pass `lm_class=` a `MeteringMixin` subclass with a `caller`.
 - **Identity keys.** `player_id` integers are foreign keys; carry them verbatim.
 - **Frontends** follow the strider pattern (build-time content, generated modules, route loaders)
-  and run as SSR Compose services ([ADR 0009](adr/0009-ssr-frontends.md)). Before frontend work,
+  and run as SSR Nomad services behind Traefik ([ADR 0009](adr/0009-ssr-frontends.md)). Before frontend work,
   read the TanStack Start skill bundled with the package
   (`apps/<domain>/web/node_modules/@tanstack/react-start/skills/react-start/SKILL.md`); server
   logic is `createServerFn`.

@@ -13,10 +13,11 @@ validates the whole file against it. Pydantic is the one schema: the Zod one is 
 (`just ontology-gen`; `just ontology-check` fails CI when stale). Fields are required with no
 code default (secrets aside), so a value lives only in `config.kdl`.
 
-Only the config libraries resolve config and secrets. Their env override (the upper-cased SOPS key
-wins over the file) is the sanctioned mechanism. Any other `os.environ`/`process.env` read of a
-config value, or a hardcoded `sops:` ref, is wrong. A resolved secret may then be handed to a
-transport (for example set in the environment so litellm can read it).
+Only the config libraries resolve config and secrets. Their env override (the upper-cased secret key
+injected by Nomad `vault {}` templates wins over direct OpenBao KV v2 resolution) is the sanctioned
+mechanism. Any other `os.environ`/`process.env` read of a config value, or a hardcoded `bao:` ref,
+is wrong. A resolved secret may then be handed to a transport (for example set in the environment so
+litellm can read it).
 
 **Why:** one source of truth, no drift between code defaults and deployed config, and Python and
 TypeScript parity.
