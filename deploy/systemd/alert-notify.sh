@@ -22,9 +22,7 @@ set -uo pipefail
 # ASTRA_DATA_ROOT variable overrides both).
 CODE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 DATA_ROOT="${ASTRA_DATA_ROOT:-/ruby/data/astra-state}"
-SECRETS="$CODE_ROOT/deploy/sops/secrets.enc.yaml"
-# sops's own default key location (the same key `just deploy` uses).
-AGE_KEY="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}"
+OPENBAO_CREDS="${ASTRA_OPENBAO_CREDS:-$HOME/.config/astra/openbao-read.json}"
 HOST="$(hostname 2>/dev/null || echo host)"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/astra-watchdog"
 
@@ -125,7 +123,8 @@ log() { echo "alert-notify: $*" >&2; }
 
 # Resolve the Discord webhook URL. Prefers OpenBao-injected file/env when running under
 # Nomad (ALERT_DISCORD_WEBHOOK_FILE rendered by Nomad vault template, or
-# ALERT_DISCORD_WEBHOOK_URL), falling back to SOPS for manual/systemd runs. Never echoed.
+# ALERT_DISCORD_WEBHOOK_URL), falling back to OpenBao AppRole login via
+# ~/.config/astra/openbao-read.json for manual/systemd-path runs. Never echoed.
 webhook() {
   if [ -n "${ALERT_DISCORD_WEBHOOK_FILE:-}" ] && [ -r "$ALERT_DISCORD_WEBHOOK_FILE" ]; then
     tr -d '[:space:]' <"$ALERT_DISCORD_WEBHOOK_FILE"
@@ -135,7 +134,19 @@ webhook() {
     printf '%s' "$ALERT_DISCORD_WEBHOOK_URL"
     return 0
   fi
-  SOPS_AGE_KEY_FILE="$AGE_KEY" sops -d --extract '["alert_discord_webhook_url"]' "$SECRETS" 2>/dev/null
+  [ -r "$OPENBAO_CREDS" ] || return 1
+  local addr tok
+  addr="$(jq -r '.addr // "http://127.0.0.1:8200"' "$OPENBAO_CREDS" 2>/dev/null)"
+  addr="${addr%/}"
+  tok="$(jq -r '.token // empty' "$OPENBAO_CREDS" 2>/dev/null)"
+  if [ -z "$tok" ]; then
+    tok="$(curl -fsS --max-time 10 -X POST -H 'Content-Type: application/json' \
+      -d @"$OPENBAO_CREDS" "${addr}/v1/auth/approle/login" 2>/dev/null | jq -r '.auth.client_token // empty')"
+  fi
+  [ -n "$tok" ] || return 1
+  curl -fsS --max-time 10 -H "X-Vault-Token: $tok" \
+    "${addr}/v1/secret/data/astra/shared/alerts" 2>/dev/null \
+    | jq -r '.data.data.alert_discord_webhook_url // empty'
 }
 
 # Bound a mount access WITHOUT ever `wait`-ing on it — a process blocked on a wedged FUSE
@@ -637,7 +648,7 @@ check_signoz_rules() {
     if [ -n "$RULES_CHECK_CMD" ]; then
       bash -c "$RULES_CHECK_CMD" 2>&1
     else
-      OTEL_SDK_DISABLED=true SOPS_AGE_KEY_FILE="$AGE_KEY" timeout 90 \
+      OTEL_SDK_DISABLED=true timeout 90 \
         "$UV_BIN" run --frozen --no-sync astra-ops signoz-rules-check 2>&1
     fi
   )" || rc=$?
@@ -654,7 +665,7 @@ check_signoz_rules() {
       today="$(date -u +%F)"
       if [ "$(cat "$stamp" 2>/dev/null)" != "$today" ]; then
         printf '%s' "$today" >"$stamp"
-        log "INFO: SigNoz rules check skipped — no signoz_api_key in SOPS yet (logged once a day)"
+        log "INFO: SigNoz rules check skipped — no signoz_api_key in OpenBao yet (logged once a day)"
       fi
       return 3 ;;
     *)

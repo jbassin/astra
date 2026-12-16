@@ -97,7 +97,7 @@ emergency with `--no-verify`.
 1. **Telemetry from day one.** Every app wires traces, metrics and logs to SigNoz in the process that
    runs it (`libs/{py,ts}/observe`); TS metrics use `lazyCounter`/`lazyHistogram`.
 2. **Config single source.** All config lives in `ontology/ontology-config/config.kdl`, read through
-   `astra_config` / `@astra/config`. Secrets are `ref="sops:KEY"` pointers; nothing plaintext in git.
+   `astra_config` / `@astra/config`. Secrets are `ref="bao:<path>#<key>"` pointers into OpenBao; nothing plaintext in git.
 3. **KDL at the edges.** Parse KDL and validate into Pydantic or Zod immediately.
 4. **All LLM calls** go through `libs/py/llm`; never call a provider SDK directly.
 5. **Frontends follow strider**: build-time content, generated modules, route loaders, served as SSR

@@ -44,8 +44,7 @@ ALLOWLIST: dict[tuple[str, str], str] = {
 #: KDL file and its `python -m astra_ontology_config` CLI), tests, fixtures, prose and the
 #: encrypted secrets.
 _NOT_A_READER = re.compile(
-    r"^(libs/py/config/|libs/ts/config/|ontology/ontology-config/|fixtures/|docs/|thoughts/"
-    r"|deploy/sops/)"
+    r"^(libs/py/config/|libs/ts/config/|ontology/ontology-config/|fixtures/|docs/|thoughts/)"
     r"|(^|/)tests?/|(^|/)test_[^/]*\.py$|_test\.py$|(^|/)conftest\.py$|\.(test|spec)\.[mc]?tsx?$"
     r"|\.md$"
 )

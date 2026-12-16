@@ -282,8 +282,8 @@ def _signoz_api() -> signoz.Api | None:
 
 
 NO_KEY = (
-    "SigNoz API key unset: add signoz_api_key (a SigNoz service-account key) to "
-    "deploy/sops/secrets.enc.yaml, or set $SIGNOZ_API_KEY"
+    "SigNoz API key unset: store signoz_api_key in OpenBao at secret/data/astra/shared/alerts, "
+    "or set $SIGNOZ_API_KEY"
 )
 
 

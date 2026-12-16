@@ -106,14 +106,13 @@ def test_tts_resource_reads_the_configured_provider_and_model() -> None:
 
 
 def test_elevenlabs_tts_fails_loud_without_key(monkeypatch, tmp_path) -> None:
-    """A missing/empty key (what `${KEY:-}` injects when the SOPS entry is absent) raises
-    instead of silently falling back to the mock."""
+    """A missing/empty key raises instead of silently falling back to the mock."""
     from astra_mouthpiece.resources import TtsResource
 
-    # An empty env var now counts as unset and falls through to SOPS (0037); point that at
-    # a missing file — the in-container state — so a host with the age key can't decrypt.
+    # An empty env var counts as unset and falls through to OpenBao; point credentials at
+    # a missing file — the in-container state — so a host with CLI creds can't fetch it.
     monkeypatch.setenv("ELEVENLABS_API_KEY", "")
-    monkeypatch.setenv("ASTRA_SOPS_FILE", str(tmp_path / "absent.enc.yaml"))
+    monkeypatch.setenv("ASTRA_OPENBAO_CREDS", str(tmp_path / "absent.json"))
     with pytest.raises(RuntimeError, match="elevenlabs_api_key"):
         TtsResource(
             provider="elevenlabs", elevenlabs_model="eleven_v4", elevenlabs_stability=0.0

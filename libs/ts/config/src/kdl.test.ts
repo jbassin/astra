@@ -45,7 +45,7 @@ describe("decodeKdl", () => {
       settings {
         title "Quiz"
         tags "a"
-        token ref="sops:QUIZ_TOKEN"
+        token ref="bao:astra/test#QUIZ_TOKEN"
       }
       question "Two?" time=30 {
         option "yes" correct=#true

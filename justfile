@@ -308,8 +308,6 @@ infra-check:
 # ==== host paths: what the ops recipes pass to astra-ops ======================================
 
 reverse_proxy_dir := "/ruby/data/reverse-proxy"
-sops_age_key := "deploy/sops/age.key"
-sops_file := "deploy/sops/secrets.enc.yaml"
 
 # The one data root: ALL runtime state — the astra-data clone, every
 # service's state dirs, audio, Postgres, the deploy record, locks — lives here, never in a
@@ -823,24 +821,12 @@ builder-import data commit:
     node --import tsx scripts/import-5etools.ts "$data" {{quote(commit)}}
     node --import tsx scripts/build-content.ts
 
-# ==== edge: the SHARED reverse proxy at /ruby/data/reverse-proxy =============================
-# A custom `caddy` binary with the cloudflare-dns plugin (the stock /usr/bin/caddy lacks it)
-# whose Caddyfile `import`s this repo's sites.caddyfile. The ACME-DNS token comes from SOPS at
-# adapt time and is never written to disk.
-
-# The decrypted CF token, exported as {$CF_API_TOKEN} for the caddyfile adapter.
-cf_token := "CF_API_TOKEN=\"$(SOPS_AGE_KEY_FILE=" + sops_age_key + " sops -d --extract '[\"cloudflare_key\"]' " + sops_file + ")\""
-
-# Reload the shared reverse proxy with astra's sites (CF token from SOPS, substituted at adapt time — never on disk).
+# ==== edge: legacy host Caddy recipes (superseded by Traefik on Nomad) =======================
 caddy-reload:
-    {{cf_token}} {{reverse_proxy_dir}}/caddy reload --config {{reverse_proxy_dir}}/Caddyfile --adapter caddyfile
+    {{reverse_proxy_dir}}/caddy reload --config {{reverse_proxy_dir}}/Caddyfile --adapter caddyfile
 
-# Validates the main Caddyfile (which imports astra's sites) so parent snippets like local_only
-# resolve. Adapt-only; no provisioning.
-# Validate the merged edge config.
 caddy-validate:
-    {{cf_token}} {{reverse_proxy_dir}}/caddy validate --config {{reverse_proxy_dir}}/Caddyfile --adapter caddyfile
+    {{reverse_proxy_dir}}/caddy validate --config {{reverse_proxy_dir}}/Caddyfile --adapter caddyfile
 
-# Tail the edge logs (mirrors the reverse-proxy justfile's `logs`).
 caddy-logs:
     journalctl -fu caddy.service

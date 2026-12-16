@@ -59,7 +59,7 @@ function resolveDataPaths(cfg: Config): Config {
 }
 
 /** Parse `config.kdl` → validated `Config` (secrets stay lazy; data paths absolute). */
-export function loadConfig(path?: string, secretsFile?: string): Config {
+export function loadConfig(path?: string, credsFile?: string): Config {
   const configPath = path ?? defaultConfigFile();
-  return resolveDataPaths(decodeKdl(ConfigSchema, loadKdl(configPath), { secretsFile }));
+  return resolveDataPaths(decodeKdl(ConfigSchema, loadKdl(configPath), { credsFile }));
 }

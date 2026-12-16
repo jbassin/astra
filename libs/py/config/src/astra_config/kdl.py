@@ -10,7 +10,7 @@ marker in its `Annotated[...]` metadata:
 * `Child("name")` (the default for an unmarked field): the one child node of that name.
   A model-typed field decodes the child as that model; a `list[...]` field takes all
   of the child's arguments; any other field takes its single argument, or a `SecretRef`
-  when the child carries `ref="sops:KEY"`.
+  when the child carries `ref="bao:<path>#<key>"`.
 * `Children("name")`: every child node of that name, as a list (model items decode as
   that model, scalar items take each child's first argument).
 
@@ -197,14 +197,14 @@ def _list_item(annotation: Any) -> Any:
 
 
 class _Decoder:
-    def __init__(self, secrets_file: Path | None) -> None:
-        self.secrets_file = secrets_file
+    def __init__(self, creds_file: Path | None) -> None:
+        self.creds_file = creds_file
 
     def leaf(self, node: KNode, annotation: Any) -> Any:
         if "ref" in node.props:
             return SecretRef(
                 str(node.props["ref"]),
-                secrets_file=self.secrets_file,
+                creds_file=self.creds_file,
                 config_key=".".join(node.keys),
             )
         if _list_item(annotation) is not _MISSING:
@@ -288,10 +288,10 @@ def _explain(node: KNode, specs: dict[str, _Spec], err: ValidationError) -> str:
     return "\n".join(lines)
 
 
-def decode[M: BaseModel](model: type[M], node: KNode, *, secrets_file: Path | None = None) -> M:
+def decode[M: BaseModel](model: type[M], node: KNode, *, creds_file: Path | None = None) -> M:
     """Decode `node` (usually a file's root from `load_kdl`) into `model`.
 
     Raises `KdlDecodeError`, naming the node path, when a required field is missing or
-    a value fails validation. `secrets_file` is handed to each `SecretRef` it creates.
+    a value fails validation. `creds_file` is handed to each `SecretRef` it creates.
     """
-    return _Decoder(secrets_file).model(model, node)
+    return _Decoder(creds_file).model(model, node)

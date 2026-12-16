@@ -1,11 +1,11 @@
 /**
- * @astra/config — KDL config loader + lazy SOPS secret resolution (TS twin of
+ * @astra/config — KDL config loader + lazy OpenBao secret resolution (TS twin of
  * astra-config). TS apps (bots, frontends, controllers) read config via:
  *
  *   import { loadConfig } from "@astra/config";
  *   const cfg = loadConfig();
  *   cfg.weal.bindAddr;                  // plaintext
- *   cfg.orator.sessionSecret?.require(); // SOPS-decrypted on demand; throws if unset
+ *   cfg.orator.sessionSecret?.require(); // env or OpenBao on demand; throws if unset
  */
 export { type Config, ConfigSchema, defaultConfigFile, loadConfig } from "./config";
 export {
@@ -21,9 +21,11 @@ export {
 } from "./kdl";
 export { findPackageRoot, findRepoRoot } from "./root";
 export {
-  defaultSecretsFile,
+  clearSecretCache,
+  defaultCredsFile,
   isBlankSecret,
-  resolveSopsRef,
+  parseBaoRef,
+  resolveSecretRef,
   SecretRef,
   SecretUnsetError,
 } from "./secrets";

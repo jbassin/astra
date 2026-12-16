@@ -204,15 +204,14 @@ Limits that remain:
   collector config (`signoz/docker/otel-collector-config.yaml`) also drops the upstream `pprof`
   extension, a debug endpoint nothing uses. Carry these forward when upgrading SigNoz.
 
-## Secrets (SOPS + age)
+## Secrets (OpenBao)
 
-Encrypted values live in `sops/secrets.enc.yaml`. The deploy and the timers read the private key from
-sops's default location, `~/.config/sops/age/keys.txt`; the developer tree also keeps a copy at
-`sops/age.key` (gitignored) for the other recipes. See `sops/README.md`. Decrypt with:
-
-```sh
-SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops -d sops/secrets.enc.yaml
-```
+Secrets live in OpenBao KV v2 under `secret/astra/*` (managed by `saffron-infra`). Nomad workloads
+receive their secrets via `vault {}` templates as uppercase environment variables (which win over
+direct OpenBao resolution in `astra_config` / `@astra/config`). Host scripts and local CLIs resolve
+`ref="bao:<path>#<key>"` entries using the read-only AppRole credentials at
+`~/.config/astra/openbao-read.json` (override with `$ASTRA_OPENBAO_CREDS`), provisioned by
+`just sync-astra-openbao-read` in `saffron-infra`.
 
 ## Backups
 
