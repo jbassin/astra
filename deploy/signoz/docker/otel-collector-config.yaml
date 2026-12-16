@@ -33,6 +33,36 @@ receivers:
               - 172.27.0.1:9100
             labels:
               host_name: saffron
+        # HashiStack control-plane exporter (Nomad/Consul/OpenBao + Raft backup ages),
+        # bound strictly to the signoz-net bridge gateway so no tokens live in this config.
+        - job_name: hashistack-nomad
+          metrics_path: /metrics/nomad
+          static_configs:
+          - targets:
+              - 172.27.0.1:9105
+            labels:
+              host_name: saffron
+        - job_name: hashistack-consul
+          metrics_path: /metrics/consul
+          static_configs:
+          - targets:
+              - 172.27.0.1:9105
+            labels:
+              host_name: saffron
+        - job_name: hashistack-openbao
+          metrics_path: /metrics/openbao
+          static_configs:
+          - targets:
+              - 172.27.0.1:9105
+            labels:
+              host_name: saffron
+        - job_name: hashistack-health
+          metrics_path: /metrics/health
+          static_configs:
+          - targets:
+              - 172.27.0.1:9105
+            labels:
+              host_name: saffron
 processors:
   batch:
     send_batch_size: 10000
