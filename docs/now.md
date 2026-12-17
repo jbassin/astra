@@ -1,9 +1,19 @@
 # Now
 
-Updated 2026-12-10.
+Updated 2026-12-16.
 
 ## In flight
 
+- **Second follow-up prediction roundtable is live (2026-12-16).** Through `2026-12-15` (53
+  sessions, revisiting the 5 sessions since `2026-11-3` plus earlier threads), following up on
+  `000.through-a-song-darkly.2026-11-3-special-roundtable`: a subagent wrote the dossier from
+  `roundtable/brief.md` (16 mysteries, 93 clues, 59 theories, 14 setting notes; the 9 old
+  predictions: 0 borne out, 2 gained support, 4 untouched, 1 shaken, 2 ruled out; 9 callbacks;
+  no API spend), and `validate` checked it. Gemini 4 Neon (Pass A) and GLM 5.3 (Pass B) wrote
+  the script ($0.73): 436 turns, 11,989 words (Bram 31%, Maeve 36%, Nell 33%, lint 7/10).
+  Published as `000.through-a-song-darkly.2026-12-15-special-roundtable` (74.1 min, 68 MB,
+  44 dialogue clips, `astra-data` `d4c4512`). Run folder:
+  `mouthpiece/experiments/roundtable-2026-12-15/20261217T015627Z` (the GM must not read it).
 - **heartwood pairs its Flash RLM with a Gemini 4 Neon editorial pass, and the wiki got a full
   editorial sweep (2026-12-10, #261).** `heartwood.editor-model` is
   `openrouter/google/gemini-4-neon` (empty `""` disables it): after the DeepSeek RLM finishes,
