@@ -296,24 +296,23 @@ jobs:
 
   # The codex e2e suite (Playwright Test, apps/codex/web/e2e) in real Chromium: listing row
   # geometry at both container tiers, and the virtualization, keyboard, reload and filter-pane
-  # behavior jsdom can't observe. Runs in the pinned node:24-slim container. The suite's server
-  # generates the fixture corpus and pins CODEX_CORPUS_ROOT to it, so no real corpus is read. A failure uploads each failing test's trace and screenshot, and the
-  # HTML report.
+  # behavior jsdom can't observe. Runs in the local node:24-slim-based image with Chromium OS
+  # libs preinstalled and caches the Chromium binary in /ci-work/.cache/ms-playwright. The
+  # suite's server generates the fixture corpus and pins CODEX_CORPUS_ROOT to it, so no real
+  # corpus is read. A failure uploads each failing test's trace and screenshot, and the HTML
+  # report.
   codex-e2e:
     needs: changes
     if: needs.changes.outputs.codex == 'true'
     runs-on: ubuntu-latest
     container:
-      image: node:24-slim
+      image: reg.iridi.cc/platform/forgejo-runner-codex-e2e:node24
     env:
-      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+      PLAYWRIGHT_BROWSERS_PATH: /ci-work/.cache/ms-playwright
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends curl git ca-certificates
       - uses: actions/checkout@v4
-      - uses: ./.forgejo/actions/setup-just
-      - run: corepack enable && corepack install
-      - run: pnpm install --frozen-lockfile
-      - run: cd apps/codex/web && npx playwright install --with-deps chromium
+      - uses: ./.forgejo/actions/setup-pnpm
+      - run: mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" && cd apps/codex/web && npx playwright install chromium
       # Every path stays relative to the working directory: inside a container job
       # `${{ github.workspace }}` is the HOST path, not the container mount.
       - run: just codex-e2e
