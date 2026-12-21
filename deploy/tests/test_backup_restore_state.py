@@ -94,3 +94,119 @@ def test_all_changed_in_a_stable_dir_fails(tmp_path: Path) -> None:
     r = _rt_state(tmp_path, data, snap, "audio")
     assert "fails=1" in r.stdout
     assert "none of its 2 files is unchanged at the source" in r.stderr
+
+
+def _pg_snap(tmp_path: Path) -> Path:
+    snap = tmp_path / "backups" / "2026-12-20T083000Z"
+    pg = snap / "postgres"
+    pg.mkdir(parents=True)
+    (pg / "weal.meta.json").write_text(
+        json.dumps(
+            {
+                "service": "weal",
+                "container": "astra-weal-postgres",
+                "image": "postgres:16-alpine",
+                "server_version": "16.14",
+                "database": "weal",
+                "user": "weal",
+                "tables": 1,
+                "rows": 42,
+                "dump_bytes": 10,
+            }
+        )
+    )
+    (pg / "weal.dump").write_bytes(b"PGDMP")
+    (pg / "weal.counts.tsv").write_text("public.entries\t42\n")
+    return snap
+
+
+def test_rt_postgres_resolves_nomad_live_container_by_label(tmp_path: Path) -> None:
+    snap = _pg_snap(tmp_path)
+    rt_tmp = tmp_path / "rt-tmp"
+    rt_tmp.mkdir()
+    script = r"""
+source "$1"
+RT_TMP="$3"
+docker() {
+  case "$1" in
+    run) echo "throwaway-id" ;;
+    logs) echo "PostgreSQL init process complete" ;;
+    inspect) return 1 ;;
+    ps)
+      if [[ "$*" == *"label=astra.service=weal-postgres"* ]]; then
+        echo "nomad-weal-ctr-id"
+      fi
+      ;;
+    rm) return 0 ;;
+    exec)
+      shift
+      [[ "$1" == "-i" ]] && shift
+      local ctr="$1"; shift
+      if [[ "$1" == "pg_isready" ]]; then return 0; fi
+      if [[ "$*" == *"show server_version"* ]]; then echo "16.14"; return 0; fi
+      if [[ "$*" == *"pg_restore"* ]]; then cat >/dev/null; return 0; fi
+      if [[ "$*" == *"psql"* ]]; then
+        cat >/dev/null
+        if [[ "$ctr" == astra-restoretest-weal-* || "$ctr" == "nomad-weal-ctr-id" ]]; then
+          printf 'public.entries\t42\n'
+          return 0
+        fi
+        echo "unexpected container: $ctr" >&2
+        return 1
+      fi
+      ;;
+  esac
+}
+rt_postgres "$2" weal
+echo "fails=$RT_FAILS"
+"""
+    r = subprocess.run(
+        ["bash", "-c", script, "rt-pg-test", SCRIPT, snap, rt_tmp],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert "fails=0" in r.stdout, r.stderr
+    assert "postgres weal: 1 tables restored with exactly the dump-time row counts" in r.stderr
+
+
+def test_rt_postgres_fails_clearly_when_live_container_missing(tmp_path: Path) -> None:
+    snap = _pg_snap(tmp_path)
+    rt_tmp = tmp_path / "rt-tmp"
+    rt_tmp.mkdir()
+    script = r"""
+source "$1"
+RT_TMP="$3"
+docker() {
+  case "$1" in
+    run) echo "throwaway-id" ;;
+    logs) echo "PostgreSQL init process complete" ;;
+    inspect) return 1 ;;
+    ps) return 0 ;;
+    rm) return 0 ;;
+    exec)
+      shift
+      [[ "$1" == "-i" ]] && shift
+      shift
+      if [[ "$1" == "pg_isready" ]]; then return 0; fi
+      if [[ "$*" == *"show server_version"* ]]; then echo "16.14"; return 0; fi
+      if [[ "$*" == *"pg_restore"* ]]; then cat >/dev/null; return 0; fi
+      if [[ "$*" == *"psql"* ]]; then
+        cat >/dev/null
+        printf 'public.entries\t42\n'
+        return 0
+      fi
+      ;;
+  esac
+}
+rt_postgres "$2" weal
+echo "fails=$RT_FAILS"
+"""
+    r = subprocess.run(
+        ["bash", "-c", script, "rt-pg-test", SCRIPT, snap, rt_tmp],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert "fails=1" in r.stdout, r.stderr
+    assert "postgres weal: live container astra-weal-postgres is not running" in r.stderr

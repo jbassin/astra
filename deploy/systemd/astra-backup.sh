@@ -479,7 +479,7 @@ $COUNT_SQL"
 # never reach signoz-net or a compose network, PGDATA on tmpfs so nothing persists), then
 # demand the restored per-table counts equal the counts taken at dump time.
 rt_postgres() {
-  local snapdir="$1" svc="$2" meta image version db user live name i want got
+  local snapdir="$1" svc="$2" meta image version db user live live_ctr name i want got
   meta="$snapdir/postgres/$svc.meta.json"
   image="$(jq -r .image "$meta")"
   version="$(jq -r .server_version "$meta")"
@@ -521,7 +521,11 @@ rt_postgres() {
     rt_fail "postgres $svc: could not count rows in the restored database"
     return 0
   fi
-  if ! count_rows "$live" | LC_ALL=C sort >"$RT_TMP/$svc.live.tsv"; then
+  if ! live_ctr="$(resolve_container "$live")"; then
+    rt_fail "postgres $svc: live container $live is not running"
+    return 0
+  fi
+  if ! count_rows "$live_ctr" | LC_ALL=C sort >"$RT_TMP/$svc.live.tsv"; then
     rt_fail "postgres $svc: could not count rows in the live database $live"
     return 0
   fi
