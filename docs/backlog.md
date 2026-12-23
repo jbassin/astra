@@ -62,13 +62,17 @@ Pointer: [`apps/mouthpiece/py/README.md`](../apps/mouthpiece/py/README.md).
       Josh raised the recap target to about 45 minutes (two Pass A parts of 2,000-2,500 words,
       landing near 8,000) on 2026-12-01. Bram still takes about 44% of the words. The roundtables overshoot
       their 8,500-word ceiling too: 9,578 words (56.8 min) on 2026-10-31 and 11,013 words
-      (65.5 min) on 2026-11-03, from an 18-mystery dossier. A lower mystery cap in
-      `roundtable/brief.md` is the cheap lever.
+      (65.5 min) on 2026-11-03, from an 18-mystery dossier. On 2026-12-22 Josh said the length of the
+      2026-12-15 roundtable (74 min) is fine; the 2026-12-22 one ran 82 min. A lower mystery cap in
+      `roundtable/brief.md` is the cheap lever if they grow further.
 - [ ] Listen to the second (2026-10-31) and the follow-up (2026-11-03) prediction roundtables
       and say whether the subagent dossier (`prepare`/`validate`) should replace the DeepSeek
-      `dossier` loop for good. In the follow-up's dossier, one "shaken" prediction leans partly
-      on the GM's out-of-character talk after 2026-11-3, and one new mystery draws on wiki
-      backstory not yet shown at the table; say whether the brief should forbid either.
+      `dossier` loop for good. (Josh decided on 2026-12-22 that a dossier may use wiki backstory
+      and out-of-character talk; `roundtable/brief.md` says so.)
+- [ ] Stop the roundtable script drifting from its style rules: the 2026-12-22 Pass A and B output
+      had 261 exclamation marks (125 on 2026-12-15), 81 turns opening with "wait", three spellings
+      of Færrin and a few invented details, all fixed by hand before the render. Options: split the
+      roundtable's Pass A into parts as the recap does, or add a cleanup step in `special.py` — agent.
 - [ ] Listen to the villain and NPC tier-list special (2026-11-02,
       `000.through-a-song-darkly.2026-10-29-special-tier-list`) and say whether to make it a
       recurring format. Its cast file came from a subagent following the committed

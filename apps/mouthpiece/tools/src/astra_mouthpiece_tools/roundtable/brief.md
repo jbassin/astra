@@ -112,6 +112,10 @@ Read-only. Do not write anywhere but the run dir.
   wiki. Published Pathfinder setting lore does not apply, even when a name matches.
 - **Never invent.** No event, scene or line that is not in a transcript or on the wiki.
   Theories are speculation and say so; `background` and `shows` are fact.
+- **Wiki backstory and table talk are allowed.** Any wiki page may be used, including backstory
+  that has not come up at the table, and so may out-of-character talk in the transcripts: both
+  carry context from the earlier campaigns. Say in `shows` or `background` when something was
+  said out of character. Talk about this podcast is not a clue.
 - **No mechanics.** Leave out dice, modifiers, DCs, HP and levels.
 - **Report counts only.** Your final message gives the number of mysteries, clues, theories
   and setting notes, and for a follow-up the number of predictions by status. Never list a

@@ -1,9 +1,18 @@
 # Now
 
-Updated 2026-12-16.
+Updated 2026-12-22.
 
 ## In flight
 
+- **A standalone prediction roundtable is live (2026-12-22).** Josh asked for one with no context
+  from the earlier roundtables, so `prepare` ran without `--previous`. Through `2026-12-22` (54
+  sessions): a subagent wrote the dossier (17 mysteries, 169 clues, 77 theories, 15 setting notes;
+  every quote checked against its source), and Gemini 4 Neon and GLM 5.3 wrote the script ($0.72):
+  570 turns, 13,974 words (Bram 31%, Maeve 31%, Nell 37%). The script was edited by hand before
+  the render (lint 4/10 before, 3/10 after; see the backlog); `script.original.json` is the unedited
+  one. Published as `000.through-a-song-darkly.2026-12-22-special-roundtable` (82.2 min, 79 MB, 49
+  dialogue clips, `astra-data` `13c8b38`). Run folder:
+  `mouthpiece/experiments/roundtable-2026-12-22/20261223T032324Z` (the GM must not read it).
 - **Second follow-up prediction roundtable is live (2026-12-16).** Through `2026-12-15` (53
   sessions, revisiting the 5 sessions since `2026-11-3` plus earlier threads), following up on
   `000.through-a-song-darkly.2026-11-3-special-roundtable`: a subagent wrote the dossier from
