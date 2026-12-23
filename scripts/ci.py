@@ -8,7 +8,7 @@ filters from ci.yml itself and can never disagree with it. Three things keep a r
   merge base with `--base` (committed, staged, unstaged and untracked). Forgejo applies the
   same filter to the pull request, and `ci-ok` there still gates the merge.
 - Parallel steps. The selected steps start together; a step named in `_AFTER` waits for the
-  step that writes the files it reads.
+  selected steps that use the same files.
 - Pass record. A run records the steps that passed for the exact working tree (a git tree
   hash that includes uncommitted and untracked files) in `<git dir>/ci-pass.json`. A later
   run on the same tree skips them, so the pre-push hook does not repeat a `just ci` that just
@@ -48,8 +48,14 @@ _NOT_STEPS = {"changes", "ci-ok"}
 # These check base..HEAD (the commit messages and the added lines), so the tree alone does not
 # say whether they passed, and they take the range as arguments.
 _RANGE_STEPS = ("commitlint", "no-decision-ids")
-# codex-e2e builds codex into the same dist/ directory ts-build writes.
-_AFTER = {"codex-e2e": "ts-build"}
+# These three write the frontends' dist/ directories, so they run one after another. ts-build
+# builds every app and then reads the bundles. The SSR smoke tests in ts-test rebuild a bundle
+# that is older than its sources, which ts-typecheck's content build can make it at any moment.
+# codex-e2e builds codex again. List a step after the ones it waits for.
+_AFTER: dict[str, tuple[str, ...]] = {
+    "ts-test": ("ts-build",),
+    "codex-e2e": ("ts-build", "ts-test"),
+}
 
 _FILTER_IN_IF = re.compile(r"needs\.changes\.outputs\.(\w+)\s*==\s*'true'")
 
@@ -195,9 +201,9 @@ class Result:
     log: Path
 
 
-def _run_step(step: str, args: list[str], log: Path, wait_for: threading.Event | None) -> Result:
-    if wait_for is not None:
-        wait_for.wait()
+def _run_step(step: str, args: list[str], log: Path, wait_for: list[threading.Event]) -> Result:
+    for event in wait_for:
+        event.wait()
     started = time.monotonic()
     with log.open("wb") as out:
         done = subprocess.run(
@@ -219,14 +225,18 @@ def run_steps(steps: list[str], base: str, log_dir: Path, jobs: int) -> list[Res
 
     def one(step: str) -> Result:
         args = [base, "HEAD"] if step in _RANGE_STEPS else []
-        result = _run_step(step, args, log_dir / f"{step}.log", finished.get(_AFTER.get(step, "")))
+        # A step this run did not select has no event: nothing to wait for.
+        wait_for = [finished[s] for s in _AFTER.get(step, ()) if s in finished]
+        result = _run_step(step, args, log_dir / f"{step}.log", wait_for)
         finished[step].set()
         mark = "ok  " if result.ok else "FAIL"
         print(f"{mark} {step:<{width}} {result.seconds:6.1f}s", file=sys.stderr, flush=True)
         return result
 
-    # A step that waits for another must not hold a worker the other one needs.
-    ordered = sorted(steps, key=lambda s: s in _AFTER)
+    # A step that waits for another must not hold a worker the other one needs, so the waiting
+    # steps start last, in `_AFTER`'s order.
+    waiting = list(_AFTER)
+    ordered = sorted(steps, key=lambda s: waiting.index(s) if s in _AFTER else -1)
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         return list(pool.map(one, ordered))
 

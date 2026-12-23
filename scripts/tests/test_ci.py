@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -100,16 +101,38 @@ def test_a_pass_record_for_another_tree_counts_for_nothing(tmp_path: Path) -> No
     assert ci.read_passed(tmp_path / "missing.json", "aaa") == set()
 
 
-def test_a_step_that_waits_starts_after_the_step_it_waits_for(tmp_path, monkeypatch) -> None:
-    order: list[str] = []
+@pytest.mark.parametrize("jobs", [1, 2, 3])
+@pytest.mark.parametrize(
+    ("steps", "expected"),
+    [
+        (["codex-e2e", "ts-test", "ts-build"], ["ts-build", "ts-test", "codex-e2e"]),
+        (["codex-e2e", "ts-build"], ["ts-build", "codex-e2e"]),
+        (["codex-e2e", "ts-test"], ["ts-test", "codex-e2e"]),
+        (["ts-test"], ["ts-test"]),
+    ],
+)
+def test_the_steps_that_write_dist_never_overlap(
+    steps, expected, jobs, tmp_path, monkeypatch
+) -> None:
+    events: list[tuple[str, str]] = []
 
     def fake(step, args, log, wait_for):
-        if wait_for is not None:
-            wait_for.wait()
-        order.append(step)
+        for event in wait_for:
+            assert event.wait(timeout=5), f"{step} waited for a step that never ended"
+        events.append(("start", step))
+        time.sleep(0.02)
+        events.append(("end", step))
         return ci.Result(step, True, 0.0, log)
 
     monkeypatch.setattr(ci, "_run_step", fake)
-    results = ci.run_steps(["codex-e2e", "ts-build"], "origin/main", tmp_path, jobs=1)
-    assert order == ["ts-build", "codex-e2e"]
+    results = ci.run_steps(steps, "origin/main", tmp_path, jobs=jobs)
+    assert events == [(edge, step) for step in expected for edge in ("start", "end")]
     assert all(r.ok for r in results)
+
+
+def test_every_step_that_waits_is_a_real_step_listed_after_the_ones_it_waits_for() -> None:
+    seen: set[str] = set()
+    for step, wait_for in ci._AFTER.items():
+        assert {step, *wait_for} <= set(WORKFLOW.steps)
+        assert not {s for s in wait_for if s in ci._AFTER} - seen
+        seen.add(step)

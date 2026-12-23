@@ -33,13 +33,14 @@ uv run pytest apps/<domain>/py # one Python app (they run as Dagster assets, no 
 Each CI job in `.forgejo/workflows/ci.yml` runs the `just` recipe of the same name, so `just ci`
 runs the same commands. `just ci` (`scripts/ci.py`) reads the job list and the path filters from
 `ci.yml`, so it runs the steps CI would run for the files that differ from the merge base with
-`origin/main` (uncommitted and untracked files included), and it runs them at once: about 70
+`origin/main` (uncommitted and untracked files included), and it runs them at once: about 90
 seconds for every step, a few seconds for a docs-only change. It records the steps that passed
 for the exact working tree in `<git dir>/ci-pass.json` and skips them on the next run, so a push
 straight after a green `just ci` reruns only commitlint and no-decision-ids. `just ci --all` runs
 every step regardless; `--list` prints the selection; `--jobs 1` runs one step at a time. Each
 step's output is in `<git dir>/ci-logs/<step>.log`. A step that writes files another step reads
-must be ordered in the script's `_AFTER` table (codex-e2e waits for ts-build).
+must be ordered in the script's `_AFTER` table: `ts-build`, `ts-test` and `codex-e2e` run in that
+order, because each can rebuild a frontend's `dist/`.
 `just ci` also runs the weal-engine crate's cargo gate, so the host needs rustup. `pg-test` runs the `*.pg.test.ts` suites against a real Postgres: CI gives it a
 `services: postgres` container, and locally the recipe starts a throwaway one, so `just ci` needs
 Docker. `infra-check` needs it too: it runs shellcheck, hadolint, the edge's Caddy and
