@@ -115,7 +115,8 @@ def diff(want: Any, live: Any, path: str = "") -> list[str]:
         for key, value in want_map.items():
             sub = f"{path}.{key}" if path else key
             if key not in live_map:
-                if value is not None:
+                # SigNoz drops an empty list or object on save; a missing 0 or false is drift.
+                if value not in (None, "", [], {}):
                     out.append(f"{sub}: missing live")
                 continue
             out += diff(value, live_map[key], sub)

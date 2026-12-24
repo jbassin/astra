@@ -182,6 +182,14 @@ def test_diff_catches_live_only_values_and_list_changes() -> None:
 # --- check and apply ---------------------------------------------------------------------------
 
 
+def test_diff_ignores_empty_values_signoz_drops_on_save() -> None:
+    assert signoz.diff({"groupBy": [], "renotify": {}}, {}) == []
+    assert signoz.diff({"target": 0, "enabled": False}, {}) == [
+        "target: missing live",
+        "enabled: missing live",
+    ]
+
+
 def test_check_in_sync(tmp_path: Path) -> None:
     d = write_rules(tmp_path, rule("one"), rule("two"))
     api = signoz.Api(FakeSignoz([rule("one"), rule("two")]))
