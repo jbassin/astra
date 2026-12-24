@@ -245,9 +245,10 @@ class Api:
 
     def list_ids(self) -> list[str]:
         """Every rule id: ``GET /api/v3/rules`` (paged summaries under ``data.rules``) where
-        the server has it, else the older ``GET /api/v2/rules`` list (a bare array)."""
-        status, _ = self.transport("GET", "/api/v3/rules?limit=1&offset=0", None)
-        if status in (404, 405):
+        the server has it, else the older ``GET /api/v2/rules`` list (a bare array). A server
+        without v3 answers 404, or 200 with the web UI's HTML (v0.129.0)."""
+        status, payload = self.transport("GET", "/api/v3/rules?limit=1&offset=0", None)
+        if status in (404, 405) or (status == 200 and not isinstance(payload, dict)):
             data = self._ok("GET", "/api/v2/rules")
             rules = data.get("rules", []) if isinstance(data, dict) else data
             return [rule_id(r) for r in rules or []]

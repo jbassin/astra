@@ -129,7 +129,8 @@ Snapshots are under `/ruby/data/plex/data/astra-backups/` (`latest` is the newes
 3. State: `rsync -a /ruby/data/plex/data/astra-backups/latest/state/<dir>/ /ruby/data/astra-state/<dir>/`
    (for example `audio/orator`).
 4. Alert rules: re-create the `discord-ops` channel first, from the OpenBao secret
-   `secret/astra/shared/alerts#alert_discord_webhook_url` (Slack type, URL plus `/slack`), then
+   `secret/astra/shared/alerts#alert_discord_webhook_url` (Slack type, URL plus
+   `/slack`; copy the message fields from `deploy/signoz/channels/discord-ops.json`), then
    `just signoz-rules-apply --yes`, which creates every rule in `deploy/signoz/rules/` (git is
    their source of truth; the snapshot's copy is the fallback).
 5. Take a fresh snapshot: `just backup-now`.

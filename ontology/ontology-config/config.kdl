@@ -277,10 +277,11 @@ heartwood {
 }
 
 ops {
-    // The host ops CLI (libs/py/ops, `astra-ops`). The SigNoz API as the HOST sees it (the
-    // published port) and a SigNoz service-account key: `just signoz-rules-check` (and the
-    // watchdog) need the Viewer role, `just signoz-rules-apply` needs Editor.
-    signoz-url "http://localhost:10351"
+    // The host ops CLI (libs/py/ops, `astra-ops`). The SigNoz API as the HOST sees it
+    // (through the edge: Nomad publishes a dynamic port) and a SigNoz service-account key:
+    // `just signoz-rules-check` (and the watchdog) need the Viewer role,
+    // `just signoz-rules-apply` needs Editor.
+    signoz-url "https://signoz.iridi.cc"
     signoz-api-key ref="bao:astra/shared/alerts#signoz_api_key"
     // `astra-ops host-metrics` (astra-metrics.timer) writes this Prometheus textfile; the
     // dir is the one node-exporter serves (deploy/docker-compose.yml, --collector.textfile).

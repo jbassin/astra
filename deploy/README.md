@@ -255,7 +255,11 @@ Manual restore steps are in the header of `systemd/astra-backup.sh`. The SOPS ag
 `signoz/rules/*.json` is the source of truth for the SigNoz alert rules, all routed to the
 `discord-ops` channel. Change a rule here, merge, then `just signoz-rules-apply` (prints the
 plan) and `just signoz-rules-apply --yes`; `just signoz-rules-check` compares read-only and the
-watchdog pages on drift (details: `libs/py/ops/README.md`). The rules for certificate expiry,
+watchdog pages on drift (details: `libs/py/ops/README.md`).
+`signoz/channels/discord-ops.json` is the channel's message format, without the webhook URL. Nothing
+applies or checks it: after changing it, copy its fields into the channel in SigNoz's settings.
+
+The rules for certificate expiry,
 container health, the Dagster daemon heartbeat and data freshness read the host metrics that
 `astra-metrics.timer` writes into node-exporter's textfile dir every 2 minutes
 (`just host-metrics`); "astra host metrics stale" fires when that file stops changing. The

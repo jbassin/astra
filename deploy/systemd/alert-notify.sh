@@ -672,7 +672,7 @@ check_signoz_rules() {
       n=$(($(cat "$f" 2>/dev/null || echo 0) + 1))
       printf '%s' "$n" >"$f"
       if [ "$n" -ge "$RULES_UNREACHABLE_TICKS" ]; then
-        echo "the SigNoz rules check has failed $n ticks in a row (is SigNoz up? http://saffron:10351): $(printf '%s' "$out" | tail -n 1)"
+        echo "the SigNoz rules check has failed $n ticks in a row (is SigNoz up? https://signoz.iridi.cc): $(printf '%s' "$out" | tail -n 1)"
         return 1
       fi ;;
   esac

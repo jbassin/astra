@@ -29,6 +29,7 @@ class FakeSignoz:
     def __init__(self, rules: list[dict[str, Any]] | None = None, *, v3: bool = True) -> None:
         self.rules: dict[str, dict[str, Any]] = {}
         self.v3 = v3
+        self.no_v3 = (404, "404 page not found")
         self.writes: list[tuple[str, str]] = []
         self.fail_writes = False
         for rule in rules or []:
@@ -46,7 +47,7 @@ class FakeSignoz:
     def __call__(self, method: str, path: str, body: dict[str, Any] | None) -> tuple[int, Any]:
         if method == "GET" and path.startswith("/api/v3/rules"):
             if not self.v3:
-                return 404, "404 page not found"
+                return self.no_v3
             offset = int(path.rsplit("offset=", 1)[1])
             summaries = [{"id": i, "alert": r["alert"]} for i, r in self.rules.items()]
             page = summaries[offset : offset + 2]  # tiny pages exercise the paging loop
@@ -205,6 +206,13 @@ def test_check_reports_every_kind_of_drift(tmp_path: Path, v3: bool) -> None:
     assert "  live only extra" in text and "  live only dup" in text
     assert "  duplicate dup" in text
     assert fake.writes == []  # check is read-only
+
+
+def test_a_server_that_answers_unknown_paths_with_html_uses_the_v2_list() -> None:
+    """SigNoz v0.129.0 has no v3 rules route and serves its web UI there: 200, not 404."""
+    fake = FakeSignoz([rule("one")], v3=False)
+    fake.no_v3 = (200, "<!doctype html><html>")
+    assert signoz.Api(fake).list_ids() == ["id-1"]
 
 
 def test_check_cannot_run_without_signoz(tmp_path: Path) -> None:

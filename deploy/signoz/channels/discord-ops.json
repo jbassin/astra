@@ -1,0 +1,12 @@
+{
+  "name": "discord-ops",
+  "slack_configs": [
+    {
+      "send_resolved": true,
+      "title": "{{ $sev := index .CommonLabels \"threshold.name\" }}{{ if not $sev }}{{ $sev = .CommonLabels.severity }}{{ end }}{{ if eq .Status \"resolved\" }}✅ Resolved: {{ else if eq .CommonLabels.nodata \"true\" }}⚪ No data: {{ else if eq $sev \"critical\" }}🔴 {{ else if eq $sev \"warning\" }}🟡 {{ else }}🟠 {{ end }}{{ reReplaceAll \"^\\\\[No data\\\\] \" \"\" .CommonLabels.alertname }}",
+      "title_link": "{{ .CommonLabels.ruleSource }}",
+      "text": "{{ range $i, $a := .Alerts }}{{ if lt $i 5 }}{{ if $i }}\n\n{{ end }}{{ if eq $a.Labels.nodata \"true\" }}{{ if eq $a.Status \"resolved\" }}Readings are arriving again.{{ else }}**Readings stopped arriving, so this can't be checked.**\nThe host or its metrics exporter may be down. It doesn't mean the check failed.{{ end }}{{ else if eq $a.Status \"resolved\" }}~~{{ $a.Annotations.summary }}~~{{ else }}**{{ $a.Annotations.summary }}**\n{{ $a.Annotations.description }}{{ end }}\n-# Started <t:{{ $a.StartsAt.Unix }}:R>{{ end }}{{ end }}{{ if gt (len .Alerts) 5 }}\n\n…and more: {{ len .Alerts }} alerts in total.{{ end }}{{ if .CommonLabels.ruleSource }}\n[Open the rule in SigNoz]({{ .CommonLabels.ruleSource }}){{ end }}",
+      "color": "{{ $sev := index .CommonLabels \"threshold.name\" }}{{ if not $sev }}{{ $sev = .CommonLabels.severity }}{{ end }}{{ if eq .Status \"resolved\" }}#2ecc71{{ else if eq .CommonLabels.nodata \"true\" }}#95a5a6{{ else if eq $sev \"critical\" }}#e74c3c{{ else if eq $sev \"warning\" }}#f1c40f{{ else }}#e67e22{{ end }}"
+    }
+  ]
+}
