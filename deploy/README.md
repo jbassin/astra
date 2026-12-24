@@ -206,6 +206,11 @@ Limits that remain:
   remapped ports, the external URL, the collector's networks and the pinned subnets. Its
   collector config (`signoz/docker/otel-collector-config.yaml`) also drops the upstream `pprof`
   extension, a debug endpoint nothing uses. Carry these forward when upgrading SigNoz.
+- The vendored ClickHouse config (`signoz/common/clickhouse/`) also carries local edits: memory
+  profiling is off, and ClickHouse's own `system.*_log` tables keep 7 days in daily partitions.
+  Upstream keeps them forever in monthly partitions; they grew until their merges hit the memory
+  limit and retried without end, writing about 90 MB/s. Changing these settings makes ClickHouse
+  rename the old tables to `*_log_0` on restart; drop those by hand.
 
 ## Secrets (OpenBao)
 

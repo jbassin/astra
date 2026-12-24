@@ -18,6 +18,9 @@
                  first_or_random - if first replica one has higher number of errors, pick a random one from replicas with minimum number of errors.
             -->
             <load_balancing>random</load_balancing>
+
+            <!-- Per-query memory profiling off: it wrote ~350M rows a day to system.trace_log. -->
+            <memory_profiler_step>0</memory_profiler_step>
         </default>
 
         <!-- Profile that allows only read queries. -->
