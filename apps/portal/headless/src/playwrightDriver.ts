@@ -56,9 +56,17 @@ export function createPlaywrightPageAdapter(opts: PlaywrightDriverOptions): Page
     // session might have left in localStorage (moot here since the profile is
     // ephemeral, but it's the correct primitive either way: Canvas.initialize() reads
     // this at boot, so it must land before Foundry's own scripts execute).
+    // The world's force-client-settings module forces core.noCanvas to a world value of
+    // false and ignores the seed, unless this browser's GM has unlocked the setting. Its
+    // `unlocked` map is client-scoped too, so seed the unlock as well: without it Chromium
+    // draws the canvas with software WebGL and burns ~12 cores (2026-12-21 to 12-24).
     await context.addInitScript(() => {
       try {
         window.localStorage.setItem("core.noCanvas", "true");
+        window.localStorage.setItem(
+          "force-client-settings.unlocked",
+          JSON.stringify({ "core.noCanvas": true }),
+        );
       } catch {
         // Ignored — sticks once the page is actually same-origin, which is what
         // Canvas.initialize() reads.

@@ -248,8 +248,12 @@ vitest run -u`.
   needs `"world": "faerrin"`; the `FOUNDRY_WORLD` env var cannot set it once the file exists.
 - **The browser context needs a 1600×900 viewport** (Foundry's minimum is 1366×768) and
   `shm_size: "1gb"` (Chromium's renderer runs out of the 64 MB default `/dev/shm`).
-- **`core.noCanvas` is seeded on every launch.** No portal handler uses the canvas, and skipping it
-  avoids WebGL entirely.
+- **`core.noCanvas` is seeded on every launch, with its force-client-settings unlock.** No portal
+  handler uses the canvas, and skipping it avoids Foundry's WebGL renderer. The world's
+  force-client-settings module forces `core.noCanvas` to `false` for everyone; only a GM browser whose
+  `force-client-settings.unlocked` names the setting keeps its own value. "Your web browser does not
+  have hardware acceleration enabled" in the page console means the canvas is on: Foundry checks that
+  only after starting it.
 - **Page console lines are logged at WARN, always.** They are Foundry or world-module output, not
   supervisor faults, and must not trigger the error alert; the `module_console{level}` counter keeps
   the real level (`astra.portal_headless.module_console`). This capture is the only way to see the module's in-page warnings.
