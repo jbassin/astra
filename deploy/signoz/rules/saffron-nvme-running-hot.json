@@ -1,0 +1,97 @@
+{
+  "alert": "saffron NVMe running hot",
+  "alertType": "METRIC_BASED_ALERT",
+  "annotations": {
+    "summary": "{{$chip}} is at {{$value}}°C",
+    "description": "It has stayed above {{$threshold}}°C for 10 minutes. The drive slows itself down from about 81°C. Look for heavy disk or CPU use, then check airflow."
+  },
+  "condition": {
+    "compositeQuery": {
+      "panelType": "graph",
+      "queries": [
+        {
+          "spec": {
+            "aggregations": [
+              {
+                "metricName": "node_hwmon_temp_celsius",
+                "spaceAggregation": "max",
+                "timeAggregation": "max"
+              }
+            ],
+            "filter": {
+              "expression": "sensor = 'temp1' AND chip LIKE 'nvme_%'"
+            },
+            "groupBy": [
+              {
+                "fieldContext": "attribute",
+                "fieldDataType": "string",
+                "name": "chip"
+              }
+            ],
+            "legend": "{{chip}}",
+            "name": "A",
+            "signal": "metrics",
+            "stepInterval": 60
+          },
+          "type": "builder_query"
+        }
+      ],
+      "queryType": "builder"
+    },
+    "selectedQueryName": "A",
+    "thresholds": {
+      "kind": "basic",
+      "spec": [
+        {
+          "channels": [
+            "discord-ops"
+          ],
+          "matchType": "all_the_times",
+          "name": "warning",
+          "op": "above",
+          "recoveryTarget": 72,
+          "target": 75,
+          "targetUnit": ""
+        },
+        {
+          "channels": [
+            "discord-ops"
+          ],
+          "matchType": "all_the_times",
+          "name": "critical",
+          "op": "above",
+          "recoveryTarget": 77,
+          "target": 80,
+          "targetUnit": ""
+        }
+      ]
+    }
+  },
+  "description": "An NVMe drive's main (composite) temperature on saffron stayed above 75°C (warning) or 80°C (critical) for 10 minutes. nvme0 (/ruby) warns at 81°C and is critical at 85°C; it ran at a median of 73 to 76°C in the days before the host froze on 2026-12-24.",
+  "evaluation": {
+    "kind": "rolling",
+    "spec": {
+      "evalWindow": "10m",
+      "frequency": "1m"
+    }
+  },
+  "labels": {
+    "host": "saffron"
+  },
+  "notificationSettings": {
+    "groupBy": [
+      "chip"
+    ],
+    "renotify": {
+      "alertStates": [
+        "firing"
+      ],
+      "enabled": true,
+      "interval": "4h"
+    }
+  },
+  "ruleType": "threshold_rule",
+  "schemaVersion": "v2alpha1",
+  "source": "mcp",
+  "version": "v5"
+}
