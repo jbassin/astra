@@ -36,6 +36,9 @@ export interface StaticMount {
   urlPrefix: string;
   /** Absolute dir the files live in (e.g. the mounted audio volume). */
   dir: string;
+  /** Per-request check (the raw, still-encoded pathname); false answers the same 404 as a
+   *  missing file. Default: every file is allowed. */
+  allow?: (req: Request, pathname: string) => boolean;
 }
 
 /** A request handler for a URL prefix whose answer depends on more than a fixed dir
@@ -154,7 +157,8 @@ export function createSsrServer(opts: SsrServerOptions): Server {
       // honours Range requests (206 + Content-Range), so audio seeking works.
       for (const mount of staticMounts) {
         if (!url.pathname.startsWith(mount.urlPrefix)) continue;
-        const filePath = staticMountPath(mount, url.pathname);
+        const allowed = mount.allow?.(req, url.pathname) ?? true;
+        const filePath = allowed ? staticMountPath(mount, url.pathname) : null;
         if (filePath && (await isFile(filePath))) return serveFile(req, filePath, mount.dir);
         return new Response("Not found", { status: 404 });
       }

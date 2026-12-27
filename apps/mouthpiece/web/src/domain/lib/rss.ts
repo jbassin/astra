@@ -1,5 +1,5 @@
 // Pure RSS 2.0 + iTunes podcast feed builder for Mouthpiece.
-// Emitted to public/feed.xml by scripts/build-content.ts (same pattern as akasha's index.xml).
+// Served per request by src/routes/feed[.]xml.ts.
 
 export interface RssEpisode {
   id: string;

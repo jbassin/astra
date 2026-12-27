@@ -55,7 +55,15 @@ beforeAll(async () => {
     port: 0,
     ssr,
     clientDir,
-    staticMounts: [{ urlPrefix: "/audio/", dir: audioDir }],
+    staticMounts: [
+      { urlPrefix: "/audio/", dir: audioDir },
+      {
+        urlPrefix: "/gated/",
+        dir: audioDir,
+        allow: (req, pathname) =>
+          pathname === "/gated/clip.bin" && req.headers.get("x-test") === "yes",
+      },
+    ],
     routes: [
       {
         urlPrefix: "/audio/routed/",
@@ -154,6 +162,22 @@ describe("static mount (send-backed: Range/206, conditional-GET, 404)", () => {
       headers: { Range: `bytes=${AUDIO_CLIP.length + 100}-${AUDIO_CLIP.length + 200}` },
     });
     expect(res.status).toBe(416);
+  });
+});
+
+describe("static mount with an allow check", () => {
+  test("serves an allowed request", async () => {
+    const res = await fetch(`${base}/gated/clip.bin`, { headers: { "x-test": "yes" } });
+    expect(res.status).toBe(200);
+  });
+
+  test("a refused request gets the plain 404, Range or not, and never reaches SSR", async () => {
+    const variants: Record<string, string>[] = [{}, { Range: "bytes=0-9" }];
+    for (const headers of variants) {
+      const res = await fetch(`${base}/gated/clip.bin`, { headers });
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe("Not found");
+    }
   });
 });
 

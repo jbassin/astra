@@ -1,10 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
-
 import { describe, expect, test } from "vitest";
 
 // The global-setup runs build-content first, so the generated modules exist.
-import { EPISODES, SITE } from "@/generated/episodes";
+import { EPISODES } from "@/generated/episodes";
+import { SITE } from "@/generated/site";
 import { TRANSCRIPT_COUNTS, TRANSCRIPT_LOADERS } from "@/generated/transcripts";
 
 function defined<T>(value: T | undefined, what: string): T {
@@ -55,14 +53,5 @@ describe("build-content (reads the committed episodes-index.json)", () => {
     expect(defined(lines[0], "a transcript line").name).toMatch(/Bram|Maeve|Pip/);
     // the catalog episode shape no longer carries the transcript inline
     expect(e).not.toHaveProperty("transcript");
-  });
-
-  test("emits public/feed.xml podcast RSS feed", () => {
-    const feedPath = path.resolve(import.meta.dirname, "../public/feed.xml");
-    const xml = fs.readFileSync(feedPath, "utf8");
-    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
-    expect(xml).toContain('<rss version="2.0"');
-    expect(xml).toContain("<title>Mouthpiece</title>");
-    expect(xml).toContain("/feed.xml");
   });
 });

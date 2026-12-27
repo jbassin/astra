@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
+import type { EpisodeSummary } from "@/domain/lib/episodeData";
 import { episodeBadge, formatEpisodeDate, formatRuntime } from "@/domain/lib/format";
 import type { EpisodeProgress } from "@/domain/lib/listening";
-import type { GeneratedEpisode } from "@/generated/episodes";
 
 function progressMetrics(
   durationMs: number,
@@ -25,7 +25,7 @@ export function EpisodeCard({
   episode,
   progress,
 }: {
-  episode: GeneratedEpisode;
+  episode: EpisodeSummary;
   progress?: EpisodeProgress;
 }) {
   const kind = episode.isMain ? "Campaign" : "One-Shot";

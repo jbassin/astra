@@ -2,13 +2,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
 import { EpisodeCard } from "@/domain/components/EpisodeCard";
+import type { EpisodeSummary } from "@/domain/lib/episodeData";
+import { getCatalog } from "@/domain/lib/episodeFns";
 import { episodeBadge, type EpisodeKind, formatRuntime, sumRuntimeMs } from "@/domain/lib/format";
 import {
   type EpisodeProgress,
   type ListeningState,
   readListeningState,
 } from "@/domain/lib/listening";
-import { EPISODES, type GeneratedEpisode, SITE } from "@/generated/episodes";
+import { SITE } from "@/generated/site";
 
 type KindFilter = "all" | EpisodeKind;
 
@@ -16,18 +18,19 @@ type KindFilter = "all" | EpisodeKind;
 // owns the hero, client-side "Continue Listening" banner, kind/arc filters, sort toggle,
 // and the EpisodeCard grid.
 export const Route = createFileRoute("/")({
+  loader: () => getCatalog(),
   component: HomeComponent,
 });
 
-function pickContinueEpisode(listening: ListeningState) {
+function pickContinueEpisode(episodes: ReadonlyArray<EpisodeSummary>, listening: ListeningState) {
   if (listening.lastId) {
     const p = listening.byId[listening.lastId];
     if (p && !p.done && p.currentSec > 0) {
-      return EPISODES.find((e) => e.id === listening.lastId) ?? null;
+      return episodes.find((e) => e.id === listening.lastId) ?? null;
     }
   }
-  for (let i = EPISODES.length - 1; i >= 0; i--) {
-    const ep = EPISODES[i];
+  for (let i = episodes.length - 1; i >= 0; i--) {
+    const ep = episodes[i];
     if (!ep) continue;
     const p = listening.byId[ep.id];
     if (p && !p.done && p.currentSec > 0) return ep;
@@ -39,7 +42,7 @@ function ContinueBanner({
   episode,
   progress,
 }: {
-  episode: GeneratedEpisode;
+  episode: EpisodeSummary;
   progress: EpisodeProgress;
 }) {
   return (
@@ -153,50 +156,54 @@ function Hero({ count, totalMs }: { count: number; totalMs: number }) {
 }
 
 function HomeComponent() {
-  const totalMs = sumRuntimeMs(EPISODES);
+  const episodes = Route.useLoaderData();
+  const totalMs = sumRuntimeMs(episodes);
   const [listening, setListening] = useState<ListeningState>({ byId: {}, lastId: null });
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [arcFilter, setArcFilter] = useState<string>("all");
   const [newestFirst, setNewestFirst] = useState(false);
 
   useEffect(() => {
-    setListening(readListeningState(EPISODES.map((e) => e.id)));
-  }, []);
+    setListening(readListeningState(episodes.map((e) => e.id)));
+  }, [episodes]);
 
   const arcs = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const e of EPISODES) {
+    for (const e of episodes) {
       if (!seen.has(e.arcSlug)) seen.set(e.arcSlug, e.arcTitle);
     }
     return [...seen.entries()];
-  }, []);
+  }, [episodes]);
 
   const presentKinds = useMemo(() => {
-    const set = new Set<EpisodeKind>(EPISODES.map((e) => e.kind));
+    const set = new Set<EpisodeKind>(episodes.map((e) => e.kind));
     return (["session", "special", "recap"] as const).filter((k) => set.has(k));
-  }, []);
+  }, [episodes]);
 
-  const continueEpisode = useMemo(() => pickContinueEpisode(listening), [listening]);
+  const continueEpisode = useMemo(
+    () => pickContinueEpisode(episodes, listening),
+    [episodes, listening],
+  );
   const continueProgress = continueEpisode ? listening.byId[continueEpisode.id] : undefined;
 
   const visible = useMemo(() => {
-    const filtered = EPISODES.filter((e) => {
+    const filtered = episodes.filter((e) => {
       if (kindFilter !== "all" && e.kind !== kindFilter) return false;
       if (arcFilter !== "all" && e.arcSlug !== arcFilter) return false;
       return true;
     });
     return newestFirst ? filtered.toReversed() : filtered;
-  }, [kindFilter, arcFilter, newestFirst]);
+  }, [episodes, kindFilter, arcFilter, newestFirst]);
 
   return (
     <main className="wrap">
-      <Hero count={EPISODES.length} totalMs={totalMs} />
+      <Hero count={episodes.length} totalMs={totalMs} />
 
       {continueEpisode && continueProgress && (
         <ContinueBanner episode={continueEpisode} progress={continueProgress} />
       )}
 
-      {EPISODES.length > 1 && (
+      {episodes.length > 1 && (
         <CatalogControls
           presentKinds={presentKinds}
           arcs={arcs}
@@ -209,7 +216,7 @@ function HomeComponent() {
         />
       )}
 
-      {EPISODES.length === 0 ? (
+      {episodes.length === 0 ? (
         <p className="empty-state">No episodes yet.</p>
       ) : visible.length === 0 ? (
         <p className="empty-state">No episodes match those filters.</p>

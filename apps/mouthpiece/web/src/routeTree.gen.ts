@@ -10,11 +10,23 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as EpisodesDotjsonRouteImport } from './routes/episodes[.]json'
+import { Route as FeedDotxmlRouteImport } from './routes/feed[.]xml'
 import { Route as EpisodeIdRouteImport } from './routes/episode/$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EpisodesDotjsonRoute = EpisodesDotjsonRouteImport.update({
+  id: '/episodes.json',
+  path: '/episodes.json',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedDotxmlRoute = FeedDotxmlRouteImport.update({
+  id: '/feed.xml',
+  path: '/feed.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EpisodeIdRoute = EpisodeIdRouteImport.update({
@@ -25,27 +37,35 @@ const EpisodeIdRoute = EpisodeIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/episodes.json': typeof EpisodesDotjsonRoute
+  '/feed.xml': typeof FeedDotxmlRoute
   '/episode/$id': typeof EpisodeIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/episodes.json': typeof EpisodesDotjsonRoute
+  '/feed.xml': typeof FeedDotxmlRoute
   '/episode/$id': typeof EpisodeIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/episodes.json': typeof EpisodesDotjsonRoute
+  '/feed.xml': typeof FeedDotxmlRoute
   '/episode/$id': typeof EpisodeIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/episode/$id'
+  fullPaths: '/' | '/episodes.json' | '/feed.xml' | '/episode/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/episode/$id'
-  id: '__root__' | '/' | '/episode/$id'
+  to: '/' | '/episodes.json' | '/feed.xml' | '/episode/$id'
+  id: '__root__' | '/' | '/episodes.json' | '/feed.xml' | '/episode/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  EpisodesDotjsonRoute: typeof EpisodesDotjsonRoute
+  FeedDotxmlRoute: typeof FeedDotxmlRoute
   EpisodeIdRoute: typeof EpisodeIdRoute
 }
 
@@ -56,6 +76,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/episodes.json': {
+      id: '/episodes.json'
+      path: '/episodes.json'
+      fullPath: '/episodes.json'
+      preLoaderRoute: typeof EpisodesDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feed.xml': {
+      id: '/feed.xml'
+      path: '/feed.xml'
+      fullPath: '/feed.xml'
+      preLoaderRoute: typeof FeedDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/episode/$id': {
@@ -70,6 +104,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  EpisodesDotjsonRoute: EpisodesDotjsonRoute,
+  FeedDotxmlRoute: FeedDotxmlRoute,
   EpisodeIdRoute: EpisodeIdRoute,
 }
 export const routeTree = rootRouteImport

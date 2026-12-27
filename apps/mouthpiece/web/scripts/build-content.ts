@@ -12,9 +12,9 @@
 //   - src/generated/transcripts.ts    — lazy per-episode dynamic-import thunks + line counts
 //     pointing at src/generated/transcripts/<i>.ts so visiting one episode loads only its
 //     own transcript (never the multi-megabyte full corpus);
-//   - public/episodes.json            — the date→{link,title} deep-link map, the
-//     wiki/Discord contract; vite copies public/ into dist/client;
-//   - public/feed.xml                 — RSS 2.0 + iTunes podcast feed for podcast apps.
+//   - src/generated/site.ts           — title, origins and icon version. The one module here
+//     the browser may import: the other two hold the special episodes, which only local
+//     clients may see (src/domain/lib/episodeData.ts).
 
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -28,8 +28,6 @@ import {
   emitModule,
 } from "@astra/content-build";
 import { loadSiteConfig } from "@astra/site-kit";
-
-import { renderPodcastRss } from "../src/domain/lib/rss";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = path.resolve(HERE, "../src/generated");
@@ -110,10 +108,7 @@ function computeIconVersion(): string {
 }
 
 /** The lean catalog module (grid + episode header) — transcript split out. */
-function emitEpisodes(
-  episodes: ManifestEpisode[],
-  site: { publicOrigin: string; akashaOrigin: string; iconVersion: string },
-): string {
+function emitEpisodes(episodes: ManifestEpisode[]): string {
   const catalog = episodes.map(
     ({ transcript: _t, audioBytes = 0, chapters = [], wikiLinks = [], ...rest }) => ({
       ...rest,
@@ -169,13 +164,6 @@ function emitEpisodes(
     "  mp3Url: string;",
     "}",
     "",
-    `export const SITE = ${JSON.stringify({
-      title: SITE_TITLE,
-      description: SITE_DESCRIPTION,
-      publicOrigin: site.publicOrigin,
-      akashaOrigin: site.akashaOrigin,
-      iconVersion: site.iconVersion,
-    })} as const;`,
     `export const EPISODES: GeneratedEpisode[] = ${JSON.stringify(catalog, null, 2)};`,
     "",
   ].join("\n");
@@ -229,30 +217,27 @@ function emitTranscripts(episodes: ManifestEpisode[]): string {
   return `transcripts: ${episodes.length} episodes code-split`;
 }
 
-/** The /episodes.json deep-link map + /feed.xml podcast RSS feed. */
-function emitPublicArtifacts(
-  episodes: ManifestEpisode[],
-  baseUrl: string,
-  iconVersion: string,
-): string {
-  const map: Record<string, { link: string; title: string }> = {};
-  for (const e of episodes) {
-    map[e.date] = { link: `${baseUrl}/episode/${e.id}`, title: e.episodeTitle };
-  }
-  fs.mkdirSync(PUBLIC_DIR, { recursive: true });
-  fs.writeFileSync(path.join(PUBLIC_DIR, "episodes.json"), JSON.stringify(map));
+/** Site metadata: the only generated module the client bundle may import. */
+function emitSite(): string {
+  // Node-safe config locator (works under bun-run, vite, and vitest).
+  const cfg = loadSiteConfig();
+  const site = {
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    publicOrigin: cfg.mouthpieceFrontend.publicOrigin.replace(/\/$/, ""),
+    akashaOrigin: cfg.akashaFrontend.publicOrigin.replace(/\/$/, ""),
+    iconVersion: computeIconVersion(),
+  };
+  emitModule(OUT_DIR, "site.ts", `export const SITE = ${JSON.stringify(site)} as const;\n`);
+  return `site: ${site.publicOrigin}`;
+}
 
-  const rss = renderPodcastRss(
-    episodes.map((e) => ({
-      ...e,
-      audioBytes: e.audioBytes ?? 0,
-      mp3Url: mp3Url(e.id, e.audioVersion),
-    })),
-    { title: SITE_TITLE, description: SITE_DESCRIPTION, baseUrl, iconVersion },
-  );
-  fs.writeFileSync(path.join(PUBLIC_DIR, "feed.xml"), rss);
-  const audioCount = episodes.filter((e) => e.hasAudio).length;
-  return `public: episodes.json (${Object.keys(map).length}), feed.xml (${audioCount} audio items) @ ${baseUrl}`;
+/** The feed and deep-link map were static files here until they became per-request routes. A
+ *  leftover copy would be served ahead of the route, specials included, so remove it. */
+function removeStalePublicFiles(): void {
+  for (const name of ["episodes.json", "feed.xml"]) {
+    fs.rmSync(path.join(PUBLIC_DIR, name), { force: true });
+  }
 }
 
 const episodesSource = defineContentSource({
@@ -260,15 +245,8 @@ const episodesSource = defineContentSource({
   build() {
     const manifest = JSON.parse(fs.readFileSync(SNAPSHOT, "utf8")) as Manifest;
     const episodes = manifest.episodes;
-    // Node-safe config locator (works under bun-run, vite, and vitest).
-    const cfg = loadSiteConfig();
-    const publicOrigin = cfg.mouthpieceFrontend.publicOrigin.replace(/\/$/, "");
-    const akashaOrigin = cfg.akashaFrontend.publicOrigin.replace(/\/$/, "");
-    const iconVersion = computeIconVersion();
-    const catalogSummary = emitEpisodes(episodes, { publicOrigin, akashaOrigin, iconVersion });
-    const transcriptSummary = emitTranscripts(episodes);
-    const publicSummary = emitPublicArtifacts(episodes, publicOrigin, iconVersion);
-    return `${catalogSummary}\n  ${transcriptSummary}\n  ${publicSummary}`;
+    removeStalePublicFiles();
+    return [emitSite(), emitEpisodes(episodes), emitTranscripts(episodes)].join("\n  ");
   },
 });
 

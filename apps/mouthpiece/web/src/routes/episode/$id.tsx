@@ -2,15 +2,12 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 
 import Player, { type PlayerHandle } from "@/domain/components/Player";
+import type { EpisodeNeighbour } from "@/domain/lib/episodeData";
+import { getEpisodePage } from "@/domain/lib/episodeFns";
 import { akashaPageUrl, episodeBadge, formatEpisodeDate, formatRuntime } from "@/domain/lib/format";
-import {
-  EPISODES,
-  type GeneratedChapter,
-  type GeneratedEpisode,
-  type GeneratedWikiLink,
-  SITE,
-} from "@/generated/episodes";
-import { type GeneratedTranscriptLine, TRANSCRIPT_LOADERS } from "@/generated/transcripts";
+import type { GeneratedChapter, GeneratedWikiLink } from "@/generated/episodes";
+import { SITE } from "@/generated/site";
+import type { GeneratedTranscriptLine } from "@/generated/transcripts";
 
 // The episode page: per-episode head metadata (for Discord/social unfurls), lazy-loaded
 // per-episode transcript, custom <Player>, clickable chapters, verified Akasha wiki links,
@@ -26,12 +23,9 @@ const ROLE: Record<string, string> = {
 
 export const Route = createFileRoute("/episode/$id")({
   loader: async ({ params }) => {
-    const index = EPISODES.findIndex((e) => e.id === params.id);
-    const episode = index >= 0 ? EPISODES[index] : undefined;
-    if (!episode) throw notFound();
-    const load = TRANSCRIPT_LOADERS[params.id];
-    const transcript = load ? (await load()).default : [];
-    return { episode, index, transcript };
+    const page = await getEpisodePage({ data: params.id });
+    if (!page) throw notFound();
+    return page;
   },
   head: ({ loaderData }) => {
     if (!loaderData) return {};
@@ -207,7 +201,13 @@ function EpisodeTranscript({
   );
 }
 
-function EpisodeNav({ prev, next }: { prev?: GeneratedEpisode; next?: GeneratedEpisode }) {
+function EpisodeNav({
+  prev,
+  next,
+}: {
+  prev: EpisodeNeighbour | null;
+  next: EpisodeNeighbour | null;
+}) {
   if (!prev && !next) return null;
   return (
     <nav className="ep-nav" aria-label="Adjacent episodes">
@@ -230,15 +230,13 @@ function EpisodeNav({ prev, next }: { prev?: GeneratedEpisode; next?: GeneratedE
 }
 
 function EpisodeComponent() {
-  const { episode, index, transcript } = Route.useLoaderData();
+  const { episode, prev, next, transcript } = Route.useLoaderData();
   const playerRef = useRef<PlayerHandle>(null);
   const [currentSec, setCurrentSec] = useState(0);
 
   const kind = episode.isMain ? "Campaign" : "One-Shot";
   const badge = episodeBadge(episode, "long");
   const dateLabel = formatEpisodeDate(episode.date);
-  const prevEpisode = index > 0 ? EPISODES[index - 1] : undefined;
-  const nextEpisode = index + 1 < EPISODES.length ? EPISODES[index + 1] : undefined;
   const seekMs = (ms: number) => playerRef.current?.seek(ms / 1000, true);
 
   return (
@@ -298,7 +296,7 @@ function EpisodeComponent() {
 
       <EpisodeTranscript transcript={transcript} currentSec={currentSec} onSeek={seekMs} />
 
-      <EpisodeNav prev={prevEpisode} next={nextEpisode} />
+      <EpisodeNav prev={prev} next={next} />
     </main>
   );
 }

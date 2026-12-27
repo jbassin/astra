@@ -67,7 +67,7 @@ scaffolded app in a scratch dir.
 
 | Export | Where it runs | What it does |
 |---|---|---|
-| `createSsrServer` | `server.ts` | srvx server on Node 24: static client assets (vite's hashed `/assets/*` as `max-age=31536000, immutable`, everything else revalidating), optional `staticMounts` (e.g. `/audio/`), then the app's SSR handler under an `ssr.render` span; closes on shutdown (`@astra/observe/register` owns telemetry and signals) |
+| `createSsrServer` | `server.ts` | srvx server on Node 24: static client assets (vite's hashed `/assets/*` as `max-age=31536000, immutable`, everything else revalidating), optional `staticMounts` (e.g. `/audio/`, with an optional per-request `allow` check), then the app's SSR handler under an `ssr.render` span; closes on shutdown (`@astra/observe/register` owns telemetry and signals) |
 | `loadSsrBuild` | `server.ts` | imports `<app>/dist/server/server.js` by path and returns its handler |
 | `defineServerBundle` (`@astra/site-kit/bundle`) | `tsdown.config.ts` | the server bundle's tsdown config (see "Server bundles") |
 | `serveFile`, `staticMountPath` | servers | `send`-backed file serving with Range/206, 304 and 416 (`{ immutable: true }` for content-hashed files); traversal-guarded mount paths |

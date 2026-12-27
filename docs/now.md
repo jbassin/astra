@@ -4,6 +4,11 @@ Updated 2026-12-27.
 
 ## In flight
 
+- **mouthpiece's special episodes are local-only (2026-12-27).** Josh asked for it. The 7 specials
+  show only from the home network and Tailscale; everyone else gets no card, feed entry, page or
+  audio. The server filters per request, and the catalog no longer ships in the browser bundle
+  ([`apps/mouthpiece/web/README.md`](../apps/mouthpiece/web/README.md)). Their transcripts are
+  still in the public astra-data repo.
 - **An answer-key follow-up to the 2026-12-22 roundtable is live (2026-12-27).** The hosts open the
   GM's answers and score their predictions. Josh asked for it and approved the script before the
   render. It was a one-off: a hand-written answer file and prompt run through

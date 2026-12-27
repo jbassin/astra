@@ -8,6 +8,23 @@ template (see `apps/strider/web/README.md`): Compose service `mouthpiece-fronten
 transcript, and Prev/Next nav), `/episodes.json` (the date → `{link, title}` map that the wiki
 and Discord link to), and `/feed.xml` (RSS 2.0 + iTunes podcast feed).
 
+## Special episodes are local-only
+
+Episodes of kind `special` (roundtables, the tier list) are visible only from the home network and
+Tailscale. Everyone else gets no card, no Prev/Next link, no `/feed.xml` or `/episodes.json` entry,
+and a 404 for the page and the audio. `recap` episodes stay public.
+
+- The server decides per request: `src/domain/lib/clientNetwork.ts` reads the address Traefik puts
+  last in `X-Forwarded-For` and checks it against the ranges of Traefik's `local-only` middleware.
+  No header means public, so a direct request to the container's port shows the public view.
+- `src/domain/lib/episodeData.ts` filters the catalog, and every surface reads through it. Never
+  import `@/generated/episodes` or `@/generated/transcripts` as values from a component: that puts
+  the specials in the public JS bundle. `ssrSmoke.test.ts` fails if any episode reaches it.
+- `just dev` shows specials on the pages; the feed and the deep-link map show the public view.
+- A podcast app that fetches the feed from its own servers never sees specials.
+- This covers the website only. The snapshot with the specials' transcripts is still in the public
+  astra-data repo ([ADR 0035](../../../docs/adr/0035-astra-data-repo.md)).
+
 ## Data
 
 - **Catalog (baked at build):** one file, `mouthpiece/snapshot/episodes-index.json` in the
@@ -15,8 +32,9 @@ and Discord link to), and `/feed.xml` (RSS 2.0 + iTunes podcast feed).
   durations, per-turn `startMs`, chapters, wiki links, audio byte size, and the stripped and
   host-named transcript); this app only reads it. `scripts/build-content.ts` emits
   `src/generated/episodes.ts` (the grid + metadata), code-split per-episode modules under
-  `src/generated/transcripts/<i>.ts` with lazy loaders in `transcripts.ts`, plus
-  `public/episodes.json` and `public/feed.xml`.
+  `src/generated/transcripts/<i>.ts` with lazy loaders in `transcripts.ts`, and `site.ts` (title
+  and origins). The browser gets episodes through the server functions in
+  `src/domain/lib/episodeFns.ts`; `/feed.xml` and `/episodes.json` are server routes.
 - **Audio (runtime):** `/audio/<id>.mp3` is served from `/ruby/data/astra-state/audio/mouthpiece`
   (config `mouthpiece-frontend.audio-dir`, mounted at `/audio`) through site-kit `staticMounts`,
   which answers Range requests so seeking works. Audio never enters the image.
