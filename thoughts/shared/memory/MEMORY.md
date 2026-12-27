@@ -20,3 +20,4 @@ Start with `docs/now.md` and `docs/backlog.md`; app facts are in each app's READ
 - [Book fonts licensed](book-fonts-licensed.md) — read before flagging any font or book-distribution risk: licensed, cleared, never ask.
 - [Less player-facing prose](less-player-prose.md) — read before writing text players will read: cut or reuse, don't write more.
 - [Faerrin uses modified ABP](faerrin-modified-abp.md) — read before suggesting PF2e treasure: no potency, striking or resilient runes; item bonuses stay.
+- [Private GM notes](gm-notes-private.md) — read when planning campaign sessions: notes are host-only; never copy their contents into the repo or wiki.
