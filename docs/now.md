@@ -1,9 +1,18 @@
 # Now
 
-Updated 2026-12-22.
+Updated 2026-12-27.
 
 ## In flight
 
+- **An answer-key follow-up to the 2026-12-22 roundtable is live (2026-12-27).** The hosts open the
+  GM's answers and score their predictions. Josh asked for it and approved the script before the
+  render. It was a one-off: a hand-written answer file and prompt run through
+  `special.run_special_script` and `special.render_special`, with no new command. Published as
+  `000.through-a-song-darkly.2026-12-22-special-roundtable-answers` (52.9 min, 51 MB, 30 dialogue
+  clips, $0.59 for the script, `astra-data` `e0328bd`). The id needs its own suffix because
+  `roundtable script` would reuse the 2026-12-22 one and overwrite it. The script was edited by
+  hand (108 exclamation marks before, 9 after); `script.original.json` is the unedited one. Run
+  folder: `mouthpiece/experiments/answers-2026-12-22/20261227T064628Z`.
 - **A standalone prediction roundtable is live (2026-12-22).** Josh asked for one with no context
   from the earlier roundtables, so `prepare` ran without `--previous`. Through `2026-12-22` (54
   sessions): a subagent wrote the dossier (17 mysteries, 169 clues, 77 theories, 15 setting notes;
