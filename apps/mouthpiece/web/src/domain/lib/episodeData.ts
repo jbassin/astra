@@ -32,7 +32,7 @@ export function catalogData(local: boolean): EpisodeSummary[] {
   );
 }
 
-function neighbour(e: GeneratedEpisode | undefined): EpisodeNeighbour | null {
+function neighbour(e?: GeneratedEpisode): EpisodeNeighbour | null {
   return e
     ? { id: e.id, kind: e.kind, episodeNo: e.episodeNo, episodeTitle: e.episodeTitle }
     : null;
