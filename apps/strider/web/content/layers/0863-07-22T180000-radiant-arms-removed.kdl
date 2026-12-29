@@ -1,0 +1,6 @@
+timestamp "863-07-22T18:00:00Z"
+message "Radiant Arms is struck from the map."
+
+remove "radiant-arms-base"
+
+skein-remove "final-caliber"

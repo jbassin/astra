@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hexFactionMap, layerFilename, serializeLayer, slugify } from "./editorHelpers";
+import { CURRENT_FACTION_HEXES, CURRENT_UNOWNED_HEXES } from "./layers";
 
 describe("slugify", () => {
   it("converts a plain name to lowercase kebab-case", () => {
@@ -137,9 +138,17 @@ describe("serializeLayer", () => {
 describe("hexFactionMap", () => {
   it("assigns every existing faction hex to its faction index", () => {
     const m = hexFactionMap();
-    // From session-1 example layer: (16,-27) is in Alkahest Freight (idx 1)
-    expect(m.get("16,-27")).toBe(1);
-    // (-27,13) is in Hildebrant Corp (idx 14)
-    expect(m.get("-27,13")).toBe(14);
+    let ownedCount = 0;
+    CURRENT_FACTION_HEXES.forEach((hexes, idx) => {
+      for (const [q, r] of hexes) {
+        expect(m.get(`${q},${r}`)).toBe(idx);
+        ownedCount++;
+      }
+    });
+    expect(ownedCount).toBeGreaterThan(0);
+    expect(m.size).toBe(ownedCount);
+    for (const [q, r] of CURRENT_UNOWNED_HEXES) {
+      expect(m.has(`${q},${r}`)).toBe(false);
+    }
   });
 });
